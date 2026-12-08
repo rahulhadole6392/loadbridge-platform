@@ -3,1582 +3,1212 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>LoadBridge — NH-48 Autonomous Freight Corridor</title>
+  <title>LoadBridge — NH-48 Daylight 3D Freight Corridor & Matching Platform</title>
+  <meta name="description" content="High-visibility light-theme 3D corridor visualization and 4-rule spare-capacity matching platform for the Pune–Mumbai NH-48 industrial highway.">
+
+  <!-- Google Fonts: Inter, Plus Jakarta Sans & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  
-  <!-- Three.js & Post-Processing Suite -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Leaflet.js with OpenStreetMap Tiles -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+  <!-- Three.js (r128) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
 
-  <style>
-    :root {
-      --bg: #07090e;
-      --card-bg: rgba(11, 15, 23, 0.88);
-      --card-border: rgba(255, 255, 255, 0.08);
-      --card-hover-border: rgba(0, 240, 255, 0.35);
-      --cyan: #00f0ff;
-      --cyan-dim: rgba(0, 240, 255, 0.15);
-      --emerald: #00ff9d;
-      --emerald-dim: rgba(0, 255, 157, 0.15);
-      --amber: #ffb703;
-      --amber-dim: rgba(255, 183, 3, 0.15);
-      --red: #ff3366;
-      --text-main: #f0f4f8;
-      --text-muted: #8a99ad;
-      --text-dim: #4e5d73;
-      --font-heading: 'Space Grotesk', -apple-system, sans-serif;
-      --font-mono: 'JetBrains Mono', monospace;
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['"Plus Jakarta Sans"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          }
+        }
+      }
     }
+  </script>
 
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      user-select: none;
-    }
-
-    body {
-      background-color: var(--bg);
-      color: var(--text-main);
-      font-family: var(--font-heading);
-      overflow-x: hidden;
-      min-height: 100vh;
-      cursor: default;
-    }
-
-    /* 3D WebGL Canvas Layer */
-    #gl {
-      position: fixed;
-      top: 0;
-      left: 0;
-      width: 100vw;
-      height: 100vh;
-      z-index: 1;
-      pointer-events: none;
-    }
-
-    /* Subtle Film Grain Vignette */
-    .vignette-overlay {
-      position: fixed;
-      top: 0;
-      left: 0;
-      width: 100vw;
-      height: 100vh;
-      z-index: 2;
-      pointer-events: none;
-      background: radial-gradient(circle at center, transparent 45%, rgba(4, 6, 10, 0.75) 100%);
-    }
-
-    /* Custom Cursor Follower */
-    .cur-dot {
-      position: fixed;
-      width: 6px;
-      height: 6px;
-      background: var(--cyan);
-      border-radius: 50%;
-      pointer-events: none;
-      z-index: 999;
-      transform: translate(-50%, -50%);
-      box-shadow: 0 0 10px var(--cyan);
-      transition: transform 0.05s ease-out;
-    }
-    .cur-ring {
-      position: fixed;
-      width: 32px;
-      height: 32px;
-      border: 1px solid rgba(0, 240, 255, 0.45);
-      border-radius: 50%;
-      pointer-events: none;
-      z-index: 998;
-      transform: translate(-50%, -50%);
-      transition: width 0.2s, height 0.2s, border-color 0.2s;
-    }
-
-    /* Sticky Blurred Header */
-    .nav {
-      position: fixed;
-      top: 0;
-      left: 0;
-      width: 100vw;
-      height: 64px;
-      background: rgba(7, 9, 14, 0.72);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      border-bottom: 1px solid var(--card-border);
-      z-index: 50;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0 36px;
-    }
-
-    .nav-brand {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-
-    .brand-logo {
-      width: 28px;
-      height: 28px;
-      background: linear-gradient(135deg, var(--cyan), #0077ff);
-      border-radius: 6px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      box-shadow: 0 0 15px rgba(0, 240, 255, 0.4);
-    }
-    .brand-logo svg {
-      width: 16px;
-      height: 16px;
-      fill: #fff;
-    }
-
-    .brand-name {
-      font-size: 16px;
-      font-weight: 700;
-      letter-spacing: 1px;
-      text-transform: uppercase;
-      background: linear-gradient(90deg, #fff, #99c2ff);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-    }
-
-    .corridor-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 3px 8px;
-      border-radius: 12px;
-      background: rgba(0, 255, 157, 0.1);
-      border: 1px solid rgba(0, 255, 157, 0.3);
-      color: var(--emerald);
-      font-size: 11px;
-      font-family: var(--font-mono);
-    }
-    .status-dot {
-      width: 6px;
-      height: 6px;
-      background: var(--emerald);
-      border-radius: 50%;
-      animation: pulse 2s infinite;
-    }
-    @keyframes pulse {
-      0%, 100% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.4; transform: scale(0.85); }
-    }
-
-    .nav-telemetry {
-      display: flex;
-      align-items: center;
-      gap: 28px;
-      font-size: 13px;
-      color: var(--text-muted);
-    }
-    .nav-telemetry span strong {
-      color: var(--text-main);
-      font-family: var(--font-mono);
-      margin-left: 4px;
-    }
-
-    .nav-actions {
-      display: flex;
-      gap: 12px;
-    }
-
-    /* Vertical Corridor Stop Rail */
-    .rail {
-      position: fixed;
-      right: 28px;
-      top: 50%;
-      transform: translateY(-50%);
-      z-index: 40;
-      display: flex;
-      flex-direction: column;
-      gap: 20px;
-      align-items: flex-end;
-    }
-    .rail-line {
-      position: absolute;
-      right: 7px;
-      top: 8px;
-      bottom: 8px;
-      width: 2px;
-      background: rgba(255, 255, 255, 0.08);
-      z-index: 0;
-    }
-    .rail-progress {
-      position: absolute;
-      right: 7px;
-      top: 8px;
-      width: 2px;
-      height: 0%;
-      background: var(--cyan);
-      box-shadow: 0 0 8px var(--cyan);
-      z-index: 1;
-      transition: height 0.15s ease-out;
-    }
-    .rail-stop {
-      position: relative;
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      cursor: pointer;
-      z-index: 2;
-    }
-    .rail-label {
-      font-size: 11px;
-      font-family: var(--font-mono);
-      color: var(--text-dim);
-      transition: color 0.2s, transform 0.2s;
-      transform: translateX(4px);
-      opacity: 0;
-    }
-    .rail-stop:hover .rail-label,
-    .rail-stop.active .rail-label {
-      opacity: 1;
-      transform: translateX(0);
-      color: var(--text-main);
-    }
-    .rail-stop.active .rail-label {
-      color: var(--cyan);
-      font-weight: 700;
-    }
-    .rail-pip {
-      width: 16px;
-      height: 16px;
-      border-radius: 50%;
-      background: var(--bg);
-      border: 2px solid var(--text-dim);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition: all 0.2s ease;
-    }
-    .rail-stop.active .rail-pip {
-      border-color: var(--cyan);
-      background: var(--cyan);
-      box-shadow: 0 0 12px var(--cyan);
-    }
-    .rail-pip::after {
-      content: '';
-      width: 4px;
-      height: 4px;
-      border-radius: 50%;
-      background: #fff;
-      display: none;
-    }
-    .rail-stop.active .rail-pip::after {
-      display: block;
-    }
-
-    /* Overlay DOM Layer */
-    .page {
-      position: relative;
-      z-index: 10;
-      pointer-events: none;
-      padding: 96px 48px 120px 48px;
-      max-width: 1440px;
-      margin: 0 auto;
-    }
-
-    /* Obsidian Card Architecture */
-    .card {
-      background: var(--card-bg);
-      backdrop-filter: blur(24px);
-      -webkit-backdrop-filter: blur(24px);
-      border: 1px solid var(--card-border);
-      border-radius: 16px;
-      padding: 32px;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
-      transition: border-color 0.3s, transform 0.3s, box-shadow 0.3s;
-      pointer-events: auto;
-    }
-    .card:hover {
-      border-color: var(--card-hover-border);
-      box-shadow: 0 30px 80px rgba(0, 240, 255, 0.08);
-    }
-
-    .module-section {
-      min-height: 90vh;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      margin-bottom: 80px;
-    }
-
-    /* Buttons & Interactive Elements */
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      padding: 12px 24px;
-      font-size: 14px;
-      font-weight: 600;
-      font-family: var(--font-heading);
-      border-radius: 8px;
-      cursor: pointer;
-      border: 1px solid transparent;
-      transition: all 0.2s ease;
-      text-decoration: none;
-    }
-    .btn-primary {
-      background: linear-gradient(135deg, var(--cyan), #0088ff);
-      color: #07090e;
-      box-shadow: 0 0 20px rgba(0, 240, 255, 0.3);
-      font-weight: 700;
-    }
-    .btn-primary:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 0 30px rgba(0, 240, 255, 0.5);
-    }
-    .btn-ghost {
-      background: rgba(255, 255, 255, 0.04);
-      border-color: var(--card-border);
-      color: var(--text-main);
-    }
-    .btn-ghost:hover {
-      background: rgba(255, 255, 255, 0.08);
-      border-color: rgba(255, 255, 255, 0.2);
-    }
-    .btn-emerald {
-      background: rgba(0, 255, 157, 0.12);
-      border-color: rgba(0, 255, 157, 0.4);
-      color: var(--emerald);
-    }
-    .btn-emerald:hover {
-      background: var(--emerald);
-      color: #07090e;
-      box-shadow: 0 0 20px rgba(0, 255, 157, 0.4);
-    }
-    .btn-danger {
-      background: rgba(255, 51, 102, 0.1);
-      border-color: rgba(255, 51, 102, 0.3);
-      color: var(--red);
-    }
-    .btn-danger:hover {
-      background: var(--red);
-      color: #fff;
-    }
-
-    input, select {
-      background: rgba(14, 20, 31, 0.85);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      border-radius: 8px;
-      padding: 10px 14px;
-      color: var(--text-main);
-      font-family: var(--font-mono);
-      font-size: 13px;
-      outline: none;
-      transition: border-color 0.2s;
-      width: 100%;
-    }
-    input:focus, select:focus {
-      border-color: var(--cyan);
-      box-shadow: 0 0 10px rgba(0, 240, 255, 0.2);
-    }
-
-    .form-group {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      margin-bottom: 16px;
-    }
-    .form-group label {
-      font-size: 12px;
-      color: var(--text-muted);
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-    }
-
-    .badge {
-      display: inline-block;
-      padding: 4px 10px;
-      border-radius: 6px;
-      font-size: 11px;
-      font-family: var(--font-mono);
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-    }
-    .badge-cyan { background: var(--cyan-dim); color: var(--cyan); border: 1px solid rgba(0,240,255,0.3); }
-    .badge-emerald { background: var(--emerald-dim); color: var(--emerald); border: 1px solid rgba(0,255,157,0.3); }
-    .badge-amber { background: var(--amber-dim); color: var(--amber); border: 1px solid rgba(255,183,3,0.3); }
-
-    /* Module 1: Hero */
-    .hero-container {
-      max-width: 680px;
-    }
-    .hero-title {
-      font-size: 48px;
-      font-weight: 800;
-      line-height: 1.1;
-      margin: 16px 0;
-      background: linear-gradient(135deg, #ffffff 40%, #8ec5fc 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-    }
-    .hero-desc {
-      font-size: 16px;
-      color: var(--text-muted);
-      line-height: 1.6;
-      margin-bottom: 28px;
-    }
-    .hero-stats-strip {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 16px;
-      margin-top: 32px;
-      padding-top: 24px;
-      border-top: 1px solid var(--card-border);
-    }
-    .stat-box h4 {
-      font-family: var(--font-mono);
-      font-size: 24px;
-      color: var(--cyan);
-    }
-    .stat-box p {
-      font-size: 12px;
-      color: var(--text-dim);
-    }
-
-    /* Grid Layouts */
-    .grid-2 {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 32px;
-      align-items: start;
-    }
-
-    /* Module 3: Box Volume Helper */
-    .vol-display {
-      background: rgba(6, 9, 14, 0.7);
-      border: 1px solid rgba(255, 255, 255, 0.05);
-      border-radius: 12px;
-      padding: 20px;
-      margin-top: 16px;
-    }
-    .meter-bar {
-      height: 8px;
-      background: rgba(255, 255, 255, 0.08);
-      border-radius: 4px;
-      overflow: hidden;
-      margin: 8px 0;
-      position: relative;
-    }
-    .meter-fill {
-      height: 100%;
-      background: linear-gradient(90deg, var(--cyan), var(--emerald));
-      width: 0%;
-      transition: width 0.3s ease;
-      box-shadow: 0 0 10px var(--cyan);
-    }
-
-    /* Module 4: Match Cards */
-    .match-card {
-      background: rgba(14, 18, 28, 0.9);
-      border: 1px solid var(--card-border);
-      border-radius: 12px;
-      padding: 20px;
-      margin-bottom: 16px;
-      transition: all 0.25s ease;
-    }
-    .match-card:hover {
-      border-color: var(--cyan);
-      transform: translateX(4px);
-    }
-    .match-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 12px;
-    }
-    .fit-score-ring {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      font-family: var(--font-mono);
-      font-weight: 700;
-      font-size: 18px;
-      color: var(--emerald);
-    }
-    .rule-checklist {
-      display: flex;
-      gap: 10px;
-      margin: 12px 0;
-      flex-wrap: wrap;
-    }
-    .rule-chip {
-      font-size: 11px;
-      font-family: var(--font-mono);
-      color: var(--text-muted);
-      background: rgba(255,255,255,0.03);
-      padding: 4px 8px;
-      border-radius: 4px;
-      border: 1px solid rgba(255,255,255,0.06);
-      display: flex;
-      align-items: center;
-      gap: 4px;
-    }
-    .rule-chip.valid {
-      color: var(--emerald);
-      border-color: rgba(0,255,157,0.2);
-    }
-
-    /* Module 5: Coordination Pass */
-    .pass-frame {
-      border: 1px solid rgba(0, 240, 255, 0.25);
-      background: linear-gradient(145deg, rgba(10, 14, 24, 0.95), rgba(6, 8, 15, 0.98));
-      border-radius: 16px;
-      padding: 32px;
-      position: relative;
-      overflow: hidden;
-    }
-    .pass-frame::before {
-      content: '';
-      position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
-      height: 3px;
-      background: linear-gradient(90deg, var(--cyan), var(--emerald), var(--amber));
-    }
-    .qr-box {
-      width: 90px;
-      height: 90px;
-      background: #fff;
-      padding: 6px;
-      border-radius: 8px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .qr-mock {
-      width: 100%;
-      height: 100%;
-      background: repeating-conic-gradient(#000 0% 25%, #fff 0% 50%) 50% / 12px 12px;
-    }
-
-    /* Telemetry Grid */
-    .telemetry-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-      gap: 16px;
-      margin-top: 20px;
-    }
-    .telemetry-node {
-      background: rgba(12, 16, 26, 0.7);
-      border: 1px solid var(--card-border);
-      border-radius: 10px;
-      padding: 16px;
-    }
-    .telemetry-node h5 {
-      font-size: 13px;
-      color: var(--text-muted);
-      margin-bottom: 6px;
-    }
-    .telemetry-node .val {
-      font-family: var(--font-mono);
-      font-size: 16px;
-      color: var(--cyan);
-    }
-
-    @media (max-width: 960px) {
-      .grid-2 { grid-template-columns: 1fr; }
-      .page { padding: 80px 20px; }
-      .nav-telemetry { display: none; }
-      .hero-title { font-size: 36px; }
-    }
-  </style>
+  <!-- Custom Light Theme & 3D Overlay Styles -->
+  <link rel="stylesheet" href="/static/css/loadbridge.css">
 </head>
-<body>
+<body class="bg-slate-50 text-slate-900 font-sans antialiased min-h-screen selection:bg-amber-500 selection:text-white">
 
-  <!-- Custom Cursor Elements -->
-  <div class="cur-dot" id="curDot"></div>
-  <div class="cur-ring" id="curRing"></div>
-
-  <!-- Background WebGL 3D Canvas -->
+  <!-- Fixed Daylight 3D WebGL Canvas & Floating 3D City Labels -->
   <canvas id="gl"></canvas>
-  <div class="vignette-overlay"></div>
+  <div class="daylight-vignette"></div>
+  <div id="city-labels-layer"></div>
 
-  <!-- Sticky Blurred Navigation -->
-  <header class="nav">
-    <div class="nav-brand">
-      <div class="brand-logo">
-        <svg viewBox="0 0 24 24"><path d="M4 16h16V8H4v8zm2-6h12v4H6v-4zM2 18h20v2H2v-2zm1-14h18v2H3V4z"/></svg>
+  <!-- =================================================================== -->
+  <!-- Sticky Light Frosted Header & Global Navigation                     -->
+  <!-- =================================================================== -->
+  <header class="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200 shadow-sm">
+    <!-- Top Corridor Status Strip -->
+    <div class="bg-slate-100/90 px-4 py-1 text-[11px] border-b border-slate-200">
+      <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center space-x-2">
+          <span class="inline-block w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
+          <span class="text-slate-600 font-medium">Corridor Operational:</span>
+          <span class="text-slate-900 font-semibold">Pune &rarr; Pimpri &rarr; Lonavala &rarr; Panvel &rarr; Mumbai (NH-48)</span>
+        </div>
+        <div class="flex items-center space-x-3">
+          <span class="text-slate-600">Active Date: <strong class="text-slate-900 font-mono">2026-10-20</strong></span>
+          <span class="bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded font-mono font-semibold border border-emerald-200">4-Rule Deterministic Engine</span>
+        </div>
       </div>
-      <span class="brand-name">LOADBRIDGE</span>
-      <span class="corridor-badge"><span class="status-dot"></span> NH-48 LIVE</span>
     </div>
 
-    <div class="nav-telemetry">
-      <span>Trucks In Corridor: <strong id="telemetryTrucks">48</strong></span>
-      <span>Avg Transit: <strong>3h 42m</strong></span>
-      <span>Corridor Load Factor: <strong id="telemetryFill">84.2%</strong></span>
+    <!-- Main Navigation Bar -->
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex items-center justify-between h-16 gap-3">
+        <!-- Brand -->
+        <div class="flex items-center space-x-3 cursor-pointer" onclick="scrollToCorridorJourney()">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-amber-600 flex items-center justify-center text-white shadow-md shadow-amber-500/25 border border-amber-400">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z"/>
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/>
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center space-x-2">
+              <span class="text-xl font-display font-extrabold tracking-tight text-slate-900">Load<span class="text-amber-600">Bridge</span></span>
+              <span class="text-[10px] tracking-wider uppercase font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-1.5 py-0.5 rounded">NH-48 3D</span>
+            </div>
+            <p class="text-[11px] text-slate-500 -mt-0.5 hidden sm:block">Local Truck-Load & Spare Capacity Matching</p>
+          </div>
+        </div>
+
+        <!-- Portal Switcher Tabs -->
+        <nav class="hidden lg:flex items-center space-x-1 bg-slate-100/90 p-1 rounded-xl border border-slate-200">
+          <button onclick="scrollToCorridorJourney()"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 hover:text-amber-700 hover:bg-white transition-all flex items-center space-x-1.5">
+            <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+            <span>3D Journey</span>
+          </button>
+
+          <button id="nav-btn-dashboard" onclick="switchTab('dashboard')"
+            class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all bg-amber-600 text-white shadow-sm">
+            Overview & Trucks
+          </button>
+
+          <button id="nav-btn-shipper" onclick="switchTab('shipper')"
+            class="px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-all">
+            Shipper Portal
+          </button>
+
+          <button id="nav-btn-transporter" onclick="switchTab('transporter')"
+            class="px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-all">
+            Transporter Portal
+          </button>
+
+          <button id="nav-btn-matches" onclick="switchTab('matches')"
+            class="px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-all">
+            Corridor Matches
+          </button>
+
+          <button id="nav-btn-bookings" onclick="switchTab('bookings')"
+            class="px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-all flex items-center space-x-1.5">
+            <span>Passes & Live Map</span>
+            <span id="nav-pass-badge" class="bg-emerald-100 text-emerald-800 text-[11px] px-1.5 py-0.2 rounded-full font-bold">0</span>
+          </button>
+        </nav>
+
+        <!-- Quick Actions -->
+        <div class="flex items-center space-x-2.5">
+          <button onclick="loadSampleScenario()" class="hidden sm:inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-xs font-bold text-amber-800 transition-all shadow-sm">
+            <svg class="w-3.5 h-3.5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+            <span>Run Pune-Mumbai Demo</span>
+          </button>
+          <a href="/docs" target="_blank" class="text-xs font-semibold text-slate-600 hover:text-slate-900 transition-colors">API Docs &rarr;</a>
+        </div>
+      </div>
     </div>
 
-    <div class="nav-actions">
-      <a href="#post-truck" class="btn btn-ghost" style="font-size: 12px; padding: 8px 16px;">Post Capacity</a>
-      <a href="#matches" class="btn btn-primary" style="font-size: 12px; padding: 8px 16px;">Find Freight</a>
+    <!-- Mobile Navigation Sub-Bar -->
+    <div class="lg:hidden flex overflow-x-auto px-4 py-2 space-x-2 bg-slate-50 border-t border-slate-200">
+      <button onclick="scrollToCorridorJourney()" class="text-xs px-3 py-1.5 rounded-lg font-semibold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">3D Journey</button>
+      <button onclick="switchTab('dashboard')" class="text-xs px-3 py-1.5 rounded-lg font-medium bg-white text-slate-700 border border-slate-200 whitespace-nowrap">Dashboard</button>
+      <button onclick="switchTab('shipper')" class="text-xs px-3 py-1.5 rounded-lg font-medium bg-white text-slate-700 border border-slate-200 whitespace-nowrap">Shipper</button>
+      <button onclick="switchTab('transporter')" class="text-xs px-3 py-1.5 rounded-lg font-medium bg-white text-slate-700 border border-slate-200 whitespace-nowrap">Transporter</button>
+      <button onclick="switchTab('matches')" class="text-xs px-3 py-1.5 rounded-lg font-medium bg-white text-slate-700 border border-slate-200 whitespace-nowrap">Matches</button>
+      <button onclick="switchTab('bookings')" class="text-xs px-3 py-1.5 rounded-lg font-medium bg-white text-slate-700 border border-slate-200 whitespace-nowrap">Passes & Map</button>
     </div>
   </header>
 
-  <!-- Vertical Corridor Waypoint Rail -->
-  <nav class="rail">
-    <div class="rail-line"></div>
-    <div class="rail-progress" id="railProgress"></div>
-    <div class="rail-stop active" data-stop="0">
-      <span class="rail-label">Pune Chakan Hub</span>
+  <!-- Vertical 5-Stop Corridor Rail -->
+  <aside class="corridor-rail hidden xl:flex flex-col items-end space-y-5">
+    <div class="rail-stop active group flex items-center space-x-3 cursor-pointer" onclick="scrollToCorridorStop(0)">
+      <span class="px-2.5 py-1 rounded-lg bg-white/90 backdrop-blur-md border border-slate-200 shadow-sm text-[11px] font-mono font-semibold text-slate-700 group-hover:text-amber-700 transition-colors">1. Pune</span>
       <div class="rail-pip"></div>
     </div>
-    <div class="rail-stop" data-stop="1">
-      <span class="rail-label">Talegaon Toll</span>
+    <div class="rail-stop group flex items-center space-x-3 cursor-pointer" onclick="scrollToCorridorStop(1)">
+      <span class="px-2.5 py-1 rounded-lg bg-white/90 backdrop-blur-md border border-slate-200 shadow-sm text-[11px] font-mono font-semibold text-slate-700 group-hover:text-amber-700 transition-colors">2. Pimpri</span>
       <div class="rail-pip"></div>
     </div>
-    <div class="rail-stop" data-stop="2">
-      <span class="rail-label">Khandala Ghats</span>
+    <div class="rail-stop group flex items-center space-x-3 cursor-pointer" onclick="scrollToCorridorStop(2)">
+      <span class="px-2.5 py-1 rounded-lg bg-white/90 backdrop-blur-md border border-slate-200 shadow-sm text-[11px] font-mono font-semibold text-slate-700 group-hover:text-amber-700 transition-colors">3. Lonavala</span>
       <div class="rail-pip"></div>
     </div>
-    <div class="rail-stop" data-stop="3">
-      <span class="rail-label">Kalamboli Hub</span>
+    <div class="rail-stop group flex items-center space-x-3 cursor-pointer" onclick="scrollToCorridorStop(3)">
+      <span class="px-2.5 py-1 rounded-lg bg-white/90 backdrop-blur-md border border-slate-200 shadow-sm text-[11px] font-mono font-semibold text-slate-700 group-hover:text-amber-700 transition-colors">4. Panvel</span>
       <div class="rail-pip"></div>
     </div>
-    <div class="rail-stop" data-stop="4">
-      <span class="rail-label">JNPT Gateway</span>
+    <div class="rail-stop group flex items-center space-x-3 cursor-pointer" onclick="scrollToCorridorStop(4)">
+      <span class="px-2.5 py-1 rounded-lg bg-white/90 backdrop-blur-md border border-slate-200 shadow-sm text-[11px] font-mono font-semibold text-slate-700 group-hover:text-emerald-700 transition-colors">5. Mumbai JNPT</span>
       <div class="rail-pip"></div>
     </div>
-  </nav>
+  </aside>
 
-  <!-- Overlay DOM Layer -->
-  <main class="page">
+  <!-- Toast Alerts Container -->
+  <div id="toast-container" class="fixed top-24 right-5 z-50 flex flex-col space-y-2 pointer-events-none"></div>
 
-    <!-- MODULE 1: CORRIDOR DISPATCH HERO -->
-    <section class="module-section" id="hero">
-      <div class="card hero-container">
-        <span class="badge badge-cyan">AUTONOMOUS CORRIDOR LOGISTICS</span>
-        <h1 class="hero-title">Intelligent Freight Matching on NH-48</h1>
-        <p class="hero-desc">
-          Direct high-speed container capacity coordination between Pune industrial hubs and Mumbai maritime gateways. Eliminating deadhead miles with real-time pre-departure volume allocation.
-        </p>
+  <!-- =================================================================== -->
+  <!-- Overlay DOM Layer (pointer-events: none on passive containers)      -->
+  <!-- =================================================================== -->
+  <main class="page-overlay">
 
-        <div style="display: flex; gap: 14px; align-items: center;">
-          <a href="#post-truck" class="btn btn-primary">Post Truck Capacity</a>
-          <a href="#estimator" class="btn btn-ghost">Box Volume Estimator</a>
-        </div>
+    <!-- ================================================================= -->
+    <!-- PART A: 5-Stop Scroll-Driven NH-48 Corridor 3D Journey            -->
+    <!-- ================================================================= -->
+    <div id="corridor-journey" class="max-w-7xl mx-auto">
 
-        <div class="hero-stats-strip">
-          <div class="stat-box">
-            <h4 id="statTotalCapacity">32.4 T</h4>
-            <p>Corridor Surplus Today</p>
-          </div>
-          <div class="stat-box">
-            <h4>14ft & 17ft</h4>
-            <p>Standard Fleet Containers</p>
-          </div>
-          <div class="stat-box">
-            <h4>99.4%</h4>
-            <p>Match Precision Rate</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- MODULE 2 & 3: POST TRUCK & BOX VOLUME ESTIMATOR -->
-    <section class="module-section" id="post-truck">
-      <div class="grid-2">
-        
-        <!-- Post Truck Module -->
-        <div class="card">
-          <span class="badge badge-emerald">CARRIER LOGISTICS ENGINE</span>
-          <h2 style="font-size: 24px; margin: 12px 0;">Post Available Capacity</h2>
-          <p style="color: var(--text-muted); font-size: 13px; margin-bottom: 20px;">
-            Broadcast empty container space along the Pune - Mumbai route prior to departure.
-          </p>
-
-          <form id="postTruckForm">
-            <div class="grid-2" style="gap: 12px;">
-              <div class="form-group">
-                <label>Container Format</label>
-                <select id="truckFormat">
-                  <option value="14ft">14ft Closed Container (3.5T / 850 cu.ft)</option>
-                  <option value="17ft" selected>17ft High-Cube (5.0T / 1,200 cu.ft)</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label>Corridor Segment</label>
-                <select id="truckSegment">
-                  <option value="Pune - Mumbai">Pune Chakan &rarr; Kalamboli (Mumbai)</option>
-                  <option value="Mumbai - Pune">Kalamboli &rarr; Pune Chakan</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="grid-2" style="gap: 12px;">
-              <div class="form-group">
-                <label>Available Payload (kg)</label>
-                <input type="number" id="truckPayload" value="2800" min="200" max="7000" step="100">
-              </div>
-              <div class="form-group">
-                <label>Available Volume (cu.ft)</label>
-                <input type="number" id="truckVol" value="520" min="50" max="1500" step="10">
-              </div>
-            </div>
-
-            <div class="grid-2" style="gap: 12px;">
-              <div class="form-group">
-                <label>Departure Window</label>
-                <input type="time" id="truckTime" value="21:30">
-              </div>
-              <div class="form-group">
-                <label>Base Rate / cu.ft (₹)</label>
-                <input type="number" id="truckRate" value="24" min="10" max="60">
-              </div>
-            </div>
-
-            <button type="submit" class="btn btn-emerald" style="width: 100%; margin-top: 10px;">
-              Broadcast Truck to Live Corridor
-            </button>
-          </form>
-        </div>
-
-        <!-- Box Volume & Packing Helper -->
-        <div class="card" id="estimator">
-          <span class="badge badge-amber">CARGO CALCULATION ASSISTANT</span>
-          <h2 style="font-size: 24px; margin: 12px 0;">Box Volume & Fill Helper</h2>
-          <p style="color: var(--text-muted); font-size: 13px; margin-bottom: 20px;">
-            Input shipment carton dimensions to evaluate container floor space and volumetric fit.
-          </p>
-
-          <div class="grid-2" style="gap: 12px;">
-            <div class="form-group">
-              <label>Length (inches)</label>
-              <input type="number" id="boxL" value="24" min="4" max="120">
-            </div>
-            <div class="form-group">
-              <label>Width (inches)</label>
-              <input type="number" id="boxW" value="18" min="4" max="96">
-            </div>
+      <!-- STOP 1: Pune (Origin Hub) -->
+      <section class="journey-stop-section" data-stop="0">
+        <div class="journey-stop-card interactive-panel frosted-card frosted-card-active rounded-2xl p-6 sm:p-7 max-w-md space-y-4">
+          <div class="flex items-center justify-between">
+            <span class="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-amber-50 text-amber-700 border border-amber-200">
+              <span>Stop 1 of 5 &bull; Origin Hub</span>
+            </span>
+            <span class="font-mono text-xs font-bold text-slate-500">KM 0.0</span>
           </div>
 
-          <div class="grid-2" style="gap: 12px;">
-            <div class="form-group">
-              <label>Height (inches)</label>
-              <input type="number" id="boxH" value="18" min="4" max="96">
-            </div>
-            <div class="form-group">
-              <label>Total Carton Count</label>
-              <input type="number" id="boxQty" value="45" min="1" max="1000">
-            </div>
-          </div>
-
-          <div class="vol-display">
-            <div style="display: flex; justify-content: space-between; font-size: 13px;">
-              <span style="color: var(--text-muted)">Computed Shipment Volume:</span>
-              <strong style="color: var(--cyan); font-family: var(--font-mono);" id="calcVolCuFt">202.5 cu.ft (5.73 CBM)</strong>
-            </div>
-
-            <div style="margin-top: 14px;">
-              <div style="display: flex; justify-content: space-between; font-size: 12px;">
-                <span>14ft Container Fill:</span>
-                <span id="labelFill14" style="font-family: var(--font-mono); color: var(--emerald)">23.8%</span>
-              </div>
-              <div class="meter-bar">
-                <div class="meter-fill" id="barFill14" style="width: 23.8%;"></div>
-              </div>
-            </div>
-
-            <div style="margin-top: 10px;">
-              <div style="display: flex; justify-content: space-between; font-size: 12px;">
-                <span>17ft Container Fill:</span>
-                <span id="labelFill17" style="font-family: var(--font-mono); color: var(--cyan)">16.9%</span>
-              </div>
-              <div class="meter-bar">
-                <div class="meter-fill" id="barFill17" style="width: 16.9%;"></div>
-              </div>
-            </div>
-
-            <p id="volRecommendation" style="font-size: 12px; color: var(--emerald); margin-top: 12px; font-family: var(--font-mono);">
-              &check; Eligible for Partial Shared Load (38% Cost Reduction vs FTL)
+          <div>
+            <h1 class="text-2xl sm:text-3xl font-display font-extrabold text-slate-900 leading-tight">
+              Pune &mdash; NH-48 Dispatch Origin
+            </h1>
+            <p class="text-sm text-slate-600 mt-2 leading-relaxed">
+              Initial consolidation at the Pune/Chakan dock. Auto Parts, Industrial Gear, and Machinery Crates load into the open-sided 17ft bay while leaving spare capacity open for mid-corridor shippers.
             </p>
           </div>
 
-          <button id="btnApplyVolume" class="btn btn-ghost" style="width: 100%; margin-top: 14px; font-size: 13px;">
-            Apply Volume to Live Matches &darr;
-          </button>
+          <div class="grid grid-cols-2 gap-2.5 bg-slate-50/90 p-3 rounded-xl border border-slate-200/80 text-xs">
+            <div>
+              <span class="text-slate-500 block text-[10px] uppercase font-semibold">Initial Load</span>
+              <span class="font-mono font-bold text-emerald-700">+1,400 kg / +8.2 m³</span>
+            </div>
+            <div>
+              <span class="text-slate-500 block text-[10px] uppercase font-semibold">Spare Left Open</span>
+              <span class="font-mono font-bold text-amber-700">1,100 kg / 5.8 m³</span>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap gap-2.5 pt-1">
+            <button onclick="scrollToCorridorStop(1)" class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-xl shadow-sm transition-all">
+              Drive to Pimpri &darr;
+            </button>
+            <button onclick="switchTab('shipper')" class="px-4 py-2 bg-white hover:bg-slate-50 text-slate-800 font-semibold text-xs rounded-xl border border-slate-200 transition-all">
+              Book Spare Space
+            </button>
+            <button onclick="switchTab('transporter')" class="px-4 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold text-xs rounded-xl border border-emerald-200 transition-all">
+              Post Truck
+            </button>
+          </div>
         </div>
+      </section>
 
-      </div>
-    </section>
+      <!-- STOP 2: Pimpri (Industrial Zone) -->
+      <section class="journey-stop-section" data-stop="1">
+        <div class="journey-stop-card interactive-panel frosted-card rounded-2xl p-6 sm:p-7 max-w-md space-y-4">
+          <div class="flex items-center justify-between">
+            <span class="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-amber-50 text-amber-700 border border-amber-200">
+              <span>Stop 2 of 5 &bull; Industrial Zone</span>
+            </span>
+            <span class="font-mono text-xs font-bold text-slate-500">KM 18.4</span>
+          </div>
 
-    <!-- MODULE 4: MATCH RESULTS (4-RULE ENGINE & 0-99% FIT SCORE) -->
-    <section class="module-section" id="matches">
-      <div class="card" style="margin-bottom: 24px;">
-        <div style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: gap: 16px;">
           <div>
-            <span class="badge badge-cyan">4-RULE DISPATCH ALGORITHM</span>
-            <h2 style="font-size: 28px; margin-top: 8px;">Active Corridor Capacity Matches</h2>
-            <p style="color: var(--text-muted); font-size: 14px;">
-              Matching criteria: <strong>1. Route Alignment</strong> &bull; <strong>2. Payload/Volume</strong> &bull; <strong>3. Departure Time Sync</strong> &bull; <strong>4. Container Compatibility</strong>
+            <h2 class="text-2xl font-display font-extrabold text-slate-900">
+              Pimpri MIDC Dock Swap
+            </h2>
+            <p class="text-sm text-slate-600 mt-2 leading-relaxed">
+              The truck decelerates at the Pimpri platform. Watch the amber Auto Parts crate slide out onto the dock while emerald Packaged Goods immediately reload into the freed container bay slot.
             </p>
           </div>
-          <div style="display: flex; gap: 12px;">
-            <select id="filterFormat" style="width: 160px;">
-              <option value="all">All Formats</option>
-              <option value="14ft">14ft Only</option>
-              <option value="17ft">17ft Only</option>
-            </select>
-          </div>
-        </div>
-      </div>
 
-      <div id="matchListContainer">
-        <!-- Dynamically populated by JS Match Engine -->
-      </div>
-    </section>
-
-    <!-- MODULE 5: DIGITAL COORDINATION PASS -->
-    <section class="module-section" id="pass-section">
-      <div class="card pass-frame">
-        <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px;">
-          <div>
-            <span class="badge badge-cyan">SECURITY TOKEN: PASS CONFIRMED</span>
-            <h3 style="font-size: 26px; margin-top: 8px;">Digital Corridor Coordination Pass</h3>
-            <p style="color: var(--text-muted); font-size: 13px;">Cryptographic freight clearance manifest for NH-48 Express Corridor</p>
-          </div>
-          <div class="qr-box">
-            <div class="qr-mock"></div>
-          </div>
-        </div>
-
-        <div class="grid-2" style="margin-bottom: 24px;">
-          <div style="background: rgba(14, 20, 31, 0.6); padding: 16px; border-radius: 8px;">
-            <span style="font-size: 11px; color: var(--text-dim); text-transform: uppercase;">Pass Identifier</span>
-            <p style="font-family: var(--font-mono); font-size: 16px; color: var(--cyan); margin-top: 4px;" id="passId">LB-NH48-9842-X</p>
-            
-            <span style="font-size: 11px; color: var(--text-dim); text-transform: uppercase; display: block; margin-top: 12px;">Assigned Carrier</span>
-            <p style="font-size: 14px; font-weight: 600; margin-top: 4px;" id="passCarrier">Mahalaxmi Express Logistics</p>
-
-            <span style="font-size: 11px; color: var(--text-dim); text-transform: uppercase; display: block; margin-top: 12px;">Vehicle Registration</span>
-            <p style="font-family: var(--font-mono); font-size: 14px; color: var(--text-main);" id="passPlate">MH-12-RN-4821 (14ft Closed)</p>
+          <div class="flex flex-wrap gap-2 text-xs">
+            <span class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 font-mono font-semibold">Unloading: -400 kg (Auto Parts)</span>
+            <span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono font-semibold">Reloading: +600 kg (Packaged Goods)</span>
           </div>
 
-          <div style="background: rgba(14, 20, 31, 0.6); padding: 16px; border-radius: 8px;">
-            <span style="font-size: 11px; color: var(--text-dim); text-transform: uppercase;">Corridor Transit Routing</span>
-            <p style="font-size: 14px; font-weight: 600; margin-top: 4px;">Pune Chakan &rarr; Khandala Ghats &rarr; Kalamboli</p>
-
-            <span style="font-size: 11px; color: var(--text-dim); text-transform: uppercase; display: block; margin-top: 12px;">Allocated Capacity</span>
-            <p style="font-family: var(--font-mono); font-size: 14px; color: var(--emerald);" id="passCapacity">202.5 cu.ft &bull; 1,450 kg</p>
-
-            <span style="font-size: 11px; color: var(--text-dim); text-transform: uppercase; display: block; margin-top: 12px;">Departure Time</span>
-            <p style="font-family: var(--font-mono); font-size: 14px; color: var(--amber);" id="passDeparture">Today &bull; 21:30 hrs</p>
-          </div>
-        </div>
-
-        <div style="border-top: 1px solid var(--card-border); padding-top: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;">
-          <div>
-            <span style="font-size: 12px; color: var(--text-muted); display: block;">Carrier Dispatch Contact:</span>
-            <div style="display: flex; align-items: center; gap: 12px; margin-top: 6px;">
-              <span id="maskedPhone" style="font-family: var(--font-mono); font-size: 18px; color: var(--text-main); font-weight: 700;">+91 98••••••42</span>
-              <button id="btnUnmaskPhone" class="btn btn-primary" style="padding: 6px 14px; font-size: 12px;">Verify & Unmask</button>
-            </div>
-          </div>
-
-          <div style="display: flex; gap: 12px;">
-            <button id="btnRestoreCapacity" class="btn btn-danger" style="font-size: 13px;">
-              Release / Cancel Allocation
+          <div class="flex items-center space-x-2.5 pt-1">
+            <button onclick="scrollToCorridorStop(2)" class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-xl shadow-sm transition-all">
+              Continue to Lonavala &darr;
             </button>
-            <button id="btnPrintPass" class="btn btn-ghost" style="font-size: 13px;">
-              Save Pass Token
+            <button onclick="switchTab('matches')" class="px-4 py-2 bg-white hover:bg-slate-50 text-slate-800 font-semibold text-xs rounded-xl border border-slate-200 transition-all">
+              View 4-Rule Matches
             </button>
           </div>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <!-- MODULE 6: CORRIDOR TELEMETRY & GATEWAY HUB STATUS -->
-    <section class="module-section" id="hubs">
-      <div class="card">
-        <span class="badge badge-cyan">TELEMETRY SENSORS</span>
-        <h2 style="font-size: 24px; margin-top: 8px;">NH-48 Corridor Hub Network</h2>
-        <p style="color: var(--text-muted); font-size: 14px;">Real-time conditions across Pune &ndash; Lonavala Ghats &ndash; Mumbai coastal pass.</p>
+      <!-- STOP 3: Lonavala (Midway Transit) -->
+      <section class="journey-stop-section" data-stop="2">
+        <div class="journey-stop-card interactive-panel frosted-card rounded-2xl p-6 sm:p-7 max-w-md space-y-4">
+          <div class="flex items-center justify-between">
+            <span class="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <span>Stop 3 of 5 &bull; Midway Transit</span>
+            </span>
+            <span class="font-mono text-xs font-bold text-slate-500">KM 66.0</span>
+          </div>
 
-        <div class="telemetry-grid">
-          <div class="telemetry-node">
-            <h5>Pune Chakan Hub</h5>
-            <div class="val">Clear &bull; 28&deg;C</div>
-            <p style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">Outbound Flow: High</p>
+          <div>
+            <h2 class="text-2xl font-display font-extrabold text-slate-900">
+              Lonavala &mdash; Capacity Check & Drop
+            </h2>
+            <p class="text-sm text-slate-600 mt-2 leading-relaxed">
+              Halfway across the Sahyadri Ghats expressway. A partial drop of Industrial Gear frees 350 kg and 2.0 m³ on the fly, unlocking fresh Panvel-bound capacity in the matching engine.
+            </p>
           </div>
-          <div class="telemetry-node">
-            <h5>Talegaon Expressway Toll</h5>
-            <div class="val">2 min Delay</div>
-            <p style="font-size: 11px; color: var(--emerald); margin-top: 4px;">FASTag Lanes Open</p>
+
+          <div class="flex flex-wrap gap-2 text-xs">
+            <span class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 font-mono font-semibold">Partial Drop: -350 kg</span>
+            <span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono font-semibold">Available: 1,250 kg / 6.6 m³</span>
           </div>
-          <div class="telemetry-node">
-            <h5>Lonavala / Khandala Ghats</h5>
-            <div class="val" style="color: var(--amber)">Mist Alert &bull; 19&deg;C</div>
-            <p style="font-size: 11px; color: var(--amber); margin-top: 4px;">Speed Cap: 45 km/h</p>
-          </div>
-          <div class="telemetry-node">
-            <h5>Kalamboli Logistics Hub</h5>
-            <div class="val">Active</div>
-            <p style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">18 Trucks Unloading</p>
-          </div>
-          <div class="telemetry-node">
-            <h5>JNPT Mumbai Terminal</h5>
-            <div class="val" style="color: var(--emerald)">Gate Flow 100%</div>
-            <p style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">Container Yard Ready</p>
+
+          <div class="flex items-center space-x-2.5 pt-1">
+            <button onclick="scrollToCorridorStop(3)" class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-xl shadow-sm transition-all">
+              Descend to Panvel &darr;
+            </button>
+            <button onclick="switchTab('bookings')" class="px-4 py-2 bg-white hover:bg-slate-50 text-slate-800 font-semibold text-xs rounded-xl border border-slate-200 transition-all">
+              Live Leaflet Map
+            </button>
           </div>
         </div>
+      </section>
+
+      <!-- STOP 4: Panvel (Logistics Park) -->
+      <section class="journey-stop-section" data-stop="3">
+        <div class="journey-stop-card interactive-panel frosted-card rounded-2xl p-6 sm:p-7 max-w-md space-y-4">
+          <div class="flex items-center justify-between">
+            <span class="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-amber-50 text-amber-700 border border-amber-200">
+              <span>Stop 4 of 5 &bull; Logistics Park</span>
+            </span>
+            <span class="font-mono text-xs font-bold text-slate-500">KM 108.5</span>
+          </div>
+
+          <div>
+            <h2 class="text-2xl font-display font-extrabold text-slate-900">
+              Panvel Freight Interchange
+            </h2>
+            <p class="text-sm text-slate-600 mt-2 leading-relaxed">
+              At Panvel Logistics Park, Packaged Goods from Pimpri unload cleanly onto the platform while high-priority Export Crates slide aboard for the final run to JNPT.
+            </p>
+          </div>
+
+          <div class="flex flex-wrap gap-2 text-xs">
+            <span class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 font-mono font-semibold">Unloading: -600 kg (Packaged Goods)</span>
+            <span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono font-semibold">Reloading: +800 kg (Export Crates)</span>
+          </div>
+
+          <div class="flex items-center space-x-2.5 pt-1">
+            <button onclick="scrollToCorridorStop(4)" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-sm transition-all">
+              Final Leg: Mumbai JNPT &darr;
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- STOP 5: Mumbai (JNPT Destination) -->
+      <section class="journey-stop-section" data-stop="4">
+        <div class="journey-stop-card interactive-panel frosted-card rounded-2xl p-6 sm:p-7 max-w-md space-y-4">
+          <div class="flex items-center justify-between">
+            <span class="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <span>Stop 5 of 5 &bull; JNPT Destination</span>
+            </span>
+            <span class="font-mono text-xs font-bold text-slate-500">KM 141.2</span>
+          </div>
+
+          <div>
+            <h2 class="text-2xl font-display font-extrabold text-slate-900">
+              Mumbai &mdash; JNPT Gateway Unload
+            </h2>
+            <p class="text-sm text-slate-600 mt-2 leading-relaxed">
+              Final unload at Jawaharlal Nehru Port terminal. Machinery Crates and Export Crates slide onto the destination bay, leaving the vehicle 100% cleared with verified Digital Coordination Passes.
+            </p>
+          </div>
+
+          <div class="flex flex-wrap gap-2 text-xs">
+            <span class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 font-mono font-semibold">Final Unload: -1,450 kg (-8.8 m³)</span>
+            <span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono font-semibold">100% Corridor Delivered</span>
+          </div>
+
+          <div class="flex flex-wrap gap-2.5 pt-1">
+            <button onclick="switchTab('dashboard')" class="px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-xl shadow-md transition-all">
+              Open Operations Workspace &darr;
+            </button>
+            <button onclick="scrollToCorridorStop(0)" class="px-4 py-2.5 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs rounded-xl border border-slate-200 transition-all">
+              Replay from Pune &uarr;
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- FLOATING LIGHT-THEME LIVE CORRIDOR HUD                            -->
+    <!-- ================================================================= -->
+    <div id="live-corridor-hud" class="interactive-panel fixed bottom-4 left-1/2 -translate-x-1/2 z-30 w-[94%] max-w-4xl">
+      <div class="frosted-card rounded-2xl px-4 py-3 sm:px-5 sm:py-3.5 border border-slate-200 shadow-xl">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+
+          <!-- Left: Current City Stop, Badges & Corridor Progress -->
+          <div class="flex-1 min-w-0 space-y-1.5">
+            <div class="flex flex-wrap items-center gap-2">
+              <span id="hud-stop-fraction" class="px-2 py-0.5 rounded-md bg-slate-900 text-white font-mono text-[10px] font-bold">Stop 1 / 5</span>
+              <span id="hud-city-name" class="font-display font-extrabold text-sm text-slate-900">Pune</span>
+              <span id="hud-city-sub" class="text-xs text-slate-500 font-medium">Origin Hub</span>
+              <span id="hud-deload-badge" class="hidden px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 font-mono text-[10px] font-bold"></span>
+              <span id="hud-reload-badge" class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono text-[10px] font-bold">Initial Load: +1,400 kg (+8.2 m³)</span>
+            </div>
+
+            <p id="hud-status-line" class="text-[11px] text-slate-600 truncate">
+              Loading Auto Parts, Gear & Machinery at Chakan / Pune Hub
+            </p>
+
+            <!-- Corridor Progress Bar + Clickable City Stepper -->
+            <div class="flex items-center gap-2 pt-0.5">
+              <div class="flex-1 bg-slate-100 h-1.5 rounded-full overflow-hidden border border-slate-200/80">
+                <div id="hud-corridor-bar" class="bg-gradient-to-r from-amber-500 to-emerald-500 h-full rounded-full transition-all duration-150" style="width: 0%"></div>
+              </div>
+              <div class="hidden sm:flex items-center space-x-1">
+                <button onclick="scrollToCorridorStop(0)" class="hud-step-btn px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-600 text-white">Pune</button>
+                <button onclick="scrollToCorridorStop(1)" class="hud-step-btn px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200">Pimpri</button>
+                <button onclick="scrollToCorridorStop(2)" class="hud-step-btn px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200">Lonavala</button>
+                <button onclick="scrollToCorridorStop(3)" class="hud-step-btn px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200">Panvel</button>
+                <button onclick="scrollToCorridorStop(4)" class="hud-step-btn px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200">Mumbai</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Live Weight & Volume Utilization Bars -->
+          <div class="grid grid-cols-2 gap-3 md:w-72 shrink-0 bg-slate-50/90 p-2.5 rounded-xl border border-slate-200/80">
+            <div class="space-y-1">
+              <div class="flex justify-between text-[10px] font-semibold text-slate-600">
+                <span>Weight</span>
+                <span id="hud-weight-val" class="font-mono text-slate-900">1,400 / 2,500 kg</span>
+              </div>
+              <div class="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
+                <div id="hud-weight-bar" class="bg-amber-600 h-full rounded-full transition-all duration-150" style="width: 56%"></div>
+              </div>
+            </div>
+            <div class="space-y-1">
+              <div class="flex justify-between text-[10px] font-semibold text-slate-600">
+                <span>Volume</span>
+                <span id="hud-vol-val" class="font-mono text-slate-900">8.2 / 14.0 m³</span>
+              </div>
+              <div class="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
+                <div id="hud-vol-bar" class="bg-emerald-600 h-full rounded-full transition-all duration-150" style="width: 59%"></div>
+              </div>
+            </div>
+          </div>
+
+        </div>
       </div>
-    </section>
+    </div>
 
-  </main>
+    <!-- Compact Resume Pill (shown when scrolled into Operations Workspace) -->
+    <div id="hud-resume-pill" class="interactive-panel hidden fixed bottom-4 right-5 z-30">
+      <button onclick="scrollToCorridorStop(0)" class="frosted-card px-4 py-2.5 rounded-full text-xs font-bold text-amber-700 border border-amber-200 shadow-lg hover:bg-amber-50 flex items-center space-x-2 transition-all">
+        <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+        <span>3D Corridor Tour &uarr;</span>
+      </button>
+    </div>
 
-  <!-- JAVASCRIPT APPLICATION LOGIC -->
-  <script>
-    /* =====================================================================
-       1. THREE.JS 3D WEBGL WORLD ARCHITECTURE
-       ===================================================================== */
-    const canvas = document.getElementById('gl');
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x07090e);
-    scene.fog = new THREE.FogExp2(0x07090e, 0.007);
+    <!-- ================================================================= -->
+    <!-- PART B: Interactive LoadBridge Operations Workspace               -->
+    <!-- ================================================================= -->
+    <section id="workspace-section" class="interactive-panel relative bg-slate-50/92 backdrop-blur-md border-t border-slate-200 pt-10 pb-16">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
 
-    const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 1500);
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
+        <!-- Workspace Header & Inline Tab Strip -->
+        <div class="frosted-card rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-amber-600">Operations Control Plane</span>
+            <h2 class="text-xl sm:text-2xl font-display font-extrabold text-slate-900">NH-48 Capacity Matching & Dispatch Workspace</h2>
+          </div>
+          <div class="flex flex-wrap gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
+            <button onclick="switchTab('dashboard', false)" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 hover:bg-white transition-all">Overview</button>
+            <button onclick="switchTab('shipper', false)" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 hover:bg-white transition-all">Shipper</button>
+            <button onclick="switchTab('transporter', false)" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 hover:bg-white transition-all">Transporter</button>
+            <button onclick="switchTab('matches', false)" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 hover:bg-white transition-all">4-Rule Matches</button>
+            <button onclick="switchTab('bookings', false)" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 hover:bg-white transition-all">Passes & Map</button>
+          </div>
+        </div>
 
-    // Post-Processing (Bloom Pass & Tone Mapping)
-    let composer;
-    try {
-      const renderPass = new THREE.RenderPass(scene, camera);
-      const bloomPass = new THREE.UnrealBloomPass(
-        new THREE.Vector2(window.innerWidth, window.innerHeight),
-        0.85,  // bloom strength
-        0.4,   // radius
-        0.28   // threshold
-      );
-      composer = new THREE.EffectComposer(renderer);
-      composer.addPass(renderPass);
-      composer.addPass(bloomPass);
-    } catch (e) {
-      console.warn("WebGL Post-processing fallback to standard pipeline:", e);
-      composer = null;
-    }
+        <!-- =============================================================== -->
+        <!-- VIEW 1: Dashboard & Live Capacity Progress Bars                 -->
+        <!-- =============================================================== -->
+        <div id="view-dashboard" class="space-y-6">
 
-    // Procedural Highway Spline (Pune to Mumbai via Khandala Ghats)
-    const highwayPoints = [
-      new THREE.Vector3(0, 16, 120),    // Waypoint 0: Pune Chakan
-      new THREE.Vector3(30, 14, -20),   // Waypoint 1: Talegaon Expressway
-      new THREE.Vector3(-45, 28, -180), // Waypoint 2: Khandala / Lonavala Ghats
-      new THREE.Vector3(35, 8, -340),   // Waypoint 3: Kalamboli Logistics
-      new THREE.Vector3(0, 2, -500)     // Waypoint 4: JNPT Gateway Port
-    ];
-    const highwayCurve = new THREE.CatmullRomCurve3(highwayPoints);
-
-    // Procedural Road Mesh
-    const roadSegments = 240;
-    const roadWidth = 12;
-    const roadPoints = highwayCurve.getPoints(roadSegments);
-    
-    // Road Ribbon Geometry
-    const roadGeom = new THREE.BufferGeometry();
-    const pos = [];
-    const uvs = [];
-
-    for (let i = 0; i < roadPoints.length; i++) {
-      const p = roadPoints[i];
-      const tangent = highwayCurve.getTangent(i / roadSegments);
-      const normal = new THREE.Vector3(0, 1, 0);
-      const binormal = new THREE.Vector3().crossVectors(tangent, normal).normalize();
-
-      const left = new THREE.Vector3().copy(p).addScaledVector(binormal, -roadWidth / 2);
-      const right = new THREE.Vector3().copy(p).addScaledVector(binormal, roadWidth / 2);
-
-      pos.push(left.x, left.y, left.z);
-      pos.push(right.x, right.y, right.z);
-
-      const v = i / roadSegments * 20;
-      uvs.push(0, v, 1, v);
-    }
-
-    const indices = [];
-    for (let i = 0; i < roadSegments; i++) {
-      const idx = i * 2;
-      indices.push(idx, idx + 1, idx + 2);
-      indices.push(idx + 1, idx + 3, idx + 2);
-    }
-
-    roadGeom.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    roadGeom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    roadGeom.setIndex(indices);
-    roadGeom.computeVertexNormals();
-
-    const roadMat = new THREE.MeshStandardMaterial({
-      color: 0x11141b,
-      roughness: 0.8,
-      metalness: 0.1
-    });
-    const roadMesh = new THREE.Mesh(roadGeom, roadMat);
-    scene.add(roadMesh);
-
-    // Center Glowing Highway Markings
-    const stripeGeom = new THREE.BufferGeometry();
-    const stripePos = [];
-    for (let i = 0; i < roadPoints.length; i += 2) {
-      const p1 = roadPoints[i];
-      const p2 = roadPoints[Math.min(i + 1, roadPoints.length - 1)];
-      stripePos.push(p1.x, p1.y + 0.08, p1.z);
-      stripePos.push(p2.x, p2.y + 0.08, p2.z);
-    }
-    stripeGeom.setAttribute('position', new THREE.Float32BufferAttribute(stripePos, 3));
-    const stripeMat = new THREE.LineBasicMaterial({ color: 0xffb703, linewidth: 2 });
-    const centerLine = new THREE.LineSegments(stripeGeom, stripeMat);
-    scene.add(centerLine);
-
-    // Concrete Guardrails & Highway Viaduct Pillars
-    const railMat = new THREE.MeshStandardMaterial({ color: 0x222a36, roughness: 0.6 });
-    const pillarGeom = new THREE.CylinderGeometry(1.2, 1.4, 30, 8);
-    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x161b24, roughness: 0.9 });
-
-    for (let i = 10; i < roadPoints.length - 10; i += 15) {
-      const p = roadPoints[i];
-      const pillar = new THREE.Mesh(pillarGeom, pillarMat);
-      pillar.position.set(p.x, p.y - 15, p.z);
-      scene.add(pillar);
-    }
-
-    // Ghats Mountains (Procedural Poly Terrain)
-    const mountainGeom = new THREE.ConeGeometry(40, 60, 5);
-    const mountainMat = new THREE.MeshStandardMaterial({
-      color: 0x090d14,
-      roughness: 0.95,
-      flatShading: true
-    });
-    for (let i = 0; i < 18; i++) {
-      const m = new THREE.Mesh(mountainGeom, mountainMat);
-      const angle = (i / 18) * Math.PI * 2;
-      const dist = 70 + Math.random() * 50;
-      m.position.set(
-        Math.cos(angle) * dist - 20,
-        Math.random() * 20,
-        -100 - Math.random() * 200
-      );
-      m.scale.set(1 + Math.random(), 0.8 + Math.random(), 1 + Math.random());
-      scene.add(m);
-    }
-
-    // Mist Particles over Khandala Ghats
-    const mistCount = 450;
-    const mistGeom = new THREE.BufferGeometry();
-    const mistPos = [];
-    for (let i = 0; i < mistCount; i++) {
-      mistPos.push(
-        (Math.random() - 0.5) * 160 - 30,
-        15 + Math.random() * 25,
-        -120 - Math.random() * 160
-      );
-    }
-    mistGeom.setAttribute('position', new THREE.Float32BufferAttribute(mistPos, 3));
-    const mistMat = new THREE.PointsMaterial({
-      color: 0x66a3ff,
-      size: 4.5,
-      transparent: true,
-      opacity: 0.18,
-      blending: THREE.AdditiveBlending
-    });
-    const mistParticles = new THREE.Points(mistGeom, mistMat);
-    scene.add(mistParticles);
-
-    // Stylized Low-Poly Container Truck Builder
-    function createContainerTruck(lengthFt = 14, primaryColor = 0x00f0ff) {
-      const group = new THREE.Group();
-      const is17ft = lengthFt === 17;
-      const boxLength = is17ft ? 7.5 : 5.8;
-
-      // Cabin
-      const cabGeom = new THREE.BoxGeometry(2.4, 2.5, 2.8);
-      const cabMat = new THREE.MeshStandardMaterial({ color: primaryColor, roughness: 0.3, metalness: 0.7 });
-      const cab = new THREE.Mesh(cabGeom, cabMat);
-      cab.position.set(0, 1.8, 2.0);
-      group.add(cab);
-
-      // Windshield
-      const glassMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff });
-      const glass = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.0, 0.1), glassMat);
-      glass.position.set(0, 2.2, 3.42);
-      group.add(glass);
-
-      // Container Box
-      const contGeom = new THREE.BoxGeometry(2.5, 2.6, boxLength);
-      const contMat = new THREE.MeshStandardMaterial({ color: 0x18202c, roughness: 0.6 });
-      const container = new THREE.Mesh(contGeom, contMat);
-      container.position.set(0, 2.1, -boxLength / 2 + 0.8);
-      group.add(container);
-
-      // Wheels
-      const wheelGeom = new THREE.CylinderGeometry(0.5, 0.5, 0.4, 12);
-      const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0a0c10, roughness: 0.9 });
-      const wheelPositions = [
-        [-1.3, 0.5, 2.2], [1.3, 0.5, 2.2],
-        [-1.3, 0.5, -1.0], [1.3, 0.5, -1.0],
-        [-1.3, 0.5, -boxLength + 1.2], [1.3, 0.5, -boxLength + 1.2]
-      ];
-      wheelPositions.forEach(p => {
-        const w = new THREE.Mesh(wheelGeom, wheelMat);
-        w.rotation.z = Math.PI / 2;
-        w.position.set(...p);
-        group.add(w);
-      });
-
-      // Headlights Point Light
-      const headLight = new THREE.PointLight(0xfff5cc, 1.8, 35);
-      headLight.position.set(0, 1.4, 3.8);
-      group.add(headLight);
-
-      return group;
-    }
-
-    // Position Container Trucks at Corridor Hubs
-    const truck1 = createContainerTruck(14, 0x00f0ff);
-    const truck2 = createContainerTruck(17, 0xffb703);
-    const truck3 = createContainerTruck(17, 0x00ff9d);
-
-    const t1Pos = highwayCurve.getPointAt(0.12);
-    truck1.position.copy(t1Pos);
-    truck1.position.y += 0.2;
-    truck1.lookAt(highwayCurve.getPointAt(0.14));
-
-    const t2Pos = highwayCurve.getPointAt(0.52);
-    truck2.position.copy(t2Pos);
-    truck2.position.y += 0.2;
-    truck2.lookAt(highwayCurve.getPointAt(0.54));
-
-    const t3Pos = highwayCurve.getPointAt(0.85);
-    truck3.position.copy(t3Pos);
-    truck3.position.y += 0.2;
-    truck3.lookAt(highwayCurve.getPointAt(0.87));
-
-    scene.add(truck1);
-    scene.add(truck2);
-    scene.add(truck3);
-
-    // Highway Beacons & Dynamic Lighting
-    const ambientLight = new THREE.AmbientLight(0x182436, 1.2);
-    scene.add(ambientLight);
-
-    const dirLight = new THREE.DirectionalLight(0x7399cc, 1.4);
-    dirLight.position.set(50, 80, 20);
-    scene.add(dirLight);
-
-    // Highway Waypoint Beacons (Cyan & Amber)
-    highwayPoints.forEach((pt, i) => {
-      const beaconColor = (i % 2 === 0) ? 0x00f0ff : 0xffb703;
-      const beaconLight = new THREE.PointLight(beaconColor, 2.5, 45);
-      beaconLight.position.set(pt.x + 8, pt.y + 4, pt.z);
-      scene.add(beaconLight);
-    });
-
-    // Camera Rig & Spline Path
-    const camCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, 24, 150),   // Hero View
-      new THREE.Vector3(38, 20, 10),   // Post Truck View
-      new THREE.Vector3(-30, 36, -140),// Ghats View
-      new THREE.Vector3(42, 16, -300), // Kalamboli View
-      new THREE.Vector3(0, 14, -450)   // Gateway Terminus
-    ]);
-
-    // Parallax Drift & Scroll Sync
-    let scrollProgress = 0;
-    let targetScrollProgress = 0;
-    let mouseX = 0, mouseY = 0;
-    let targetParallaxX = 0, targetParallaxY = 0;
-
-    window.addEventListener('scroll', () => {
-      const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
-      targetScrollProgress = Math.max(0, Math.min(1, window.scrollY / (maxScroll || 1)));
-    });
-
-    window.addEventListener('mousemove', (e) => {
-      mouseX = (e.clientX / window.innerWidth) - 0.5;
-      mouseY = (e.clientY / window.innerHeight) - 0.5;
-      targetParallaxX = mouseX * 8;
-      targetParallaxY = -mouseY * 4;
-
-      // Update Custom Cursor
-      document.getElementById('curDot').style.left = e.clientX + 'px';
-      document.getElementById('curDot').style.top = e.clientY + 'px';
-      
-      const ring = document.getElementById('curRing');
-      ring.style.left = e.clientX + 'px';
-      ring.style.top = e.clientY + 'px';
-    });
-
-    // Main 3D Animation Loop
-    const clock = new THREE.Clock();
-    function animate() {
-      requestAnimationFrame(animate);
-      const delta = clock.getDelta();
-      const time = clock.getElapsedTime();
-
-      // Smooth Scroll Lerp
-      scrollProgress += (targetScrollProgress - scrollProgress) * 0.08;
-
-      // Camera Track Evaluation
-      const camPos = camCurve.getPointAt(scrollProgress);
-      const lookTarget = highwayCurve.getPointAt(Math.min(1, scrollProgress + 0.05));
-
-      camera.position.x = camPos.x + targetParallaxX;
-      camera.position.y = camPos.y + targetParallaxY;
-      camera.position.z = camPos.z;
-      camera.lookAt(lookTarget.x, lookTarget.y, lookTarget.z);
-
-      // Ghats Mist Particle Drift
-      const mistAttrs = mistGeom.attributes.position;
-      for (let i = 0; i < mistCount; i++) {
-        let y = mistAttrs.getY(i);
-        y += Math.sin(time + i) * 0.02;
-        mistAttrs.setY(i, y);
-      }
-      mistAttrs.needsUpdate = true;
-
-      // Update Vertical Rail Active State
-      const railProgressEl = document.getElementById('railProgress');
-      railProgressEl.style.height = (scrollProgress * 100) + '%';
-      const stopIndex = Math.min(4, Math.floor(scrollProgress * 5));
-      document.querySelectorAll('.rail-stop').forEach((el, idx) => {
-        el.classList.toggle('active', idx === stopIndex);
-      });
-
-      // Render
-      if (composer) {
-        composer.render();
-      } else {
-        renderer.render(scene, camera);
-      }
-    }
-    animate();
-
-    window.addEventListener('resize', () => {
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
-      if (composer) composer.setSize(window.innerWidth, window.innerHeight);
-    });
-
-    // Rail Stop Click to Navigate
-    document.querySelectorAll('.rail-stop').forEach((el) => {
-      el.addEventListener('click', () => {
-        const stop = parseInt(el.getAttribute('data-stop'));
-        const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
-        window.scrollTo({
-          top: (stop / 4) * maxScroll,
-          behavior: 'smooth'
-        });
-      });
-    });
-
-
-    /* =====================================================================
-       2. CARRIER DATA & 4-RULE MATCHING ALGORITHM
-       ===================================================================== */
-    let corridorFleet = [
-      {
-        id: 'TRK-4801',
-        carrier: 'Mahalaxmi Express Logistics',
-        format: '14ft',
-        capacityKg: 3200,
-        availableKg: 1800,
-        capacityCuFt: 850,
-        availableCuFt: 380,
-        route: 'Pune - Mumbai',
-        departureTime: '21:30',
-        rating: 4.9,
-        phone: '+91 98234 11042',
-        maskedPhone: '+91 98••••••42',
-        plate: 'MH-12-RN-4821',
-        cargoType: 'General / FMCG'
-      },
-      {
-        id: 'TRK-4802',
-        carrier: 'Sahyadri Freightlines',
-        format: '17ft',
-        capacityKg: 5000,
-        availableKg: 3100,
-        capacityCuFt: 1200,
-        availableCuFt: 640,
-        route: 'Pune - Mumbai',
-        departureTime: '22:15',
-        rating: 4.8,
-        phone: '+91 94220 88219',
-        maskedPhone: '+91 94••••••19',
-        plate: 'MH-14-BT-9043',
-        cargoType: 'General / Dry Cargo'
-      },
-      {
-        id: 'TRK-4803',
-        carrier: 'Deccan Container Transit',
-        format: '14ft',
-        capacityKg: 3500,
-        availableKg: 850,
-        capacityCuFt: 850,
-        availableCuFt: 180,
-        route: 'Pune - Mumbai',
-        departureTime: '23:00',
-        rating: 4.6,
-        phone: '+91 97654 33210',
-        maskedPhone: '+91 97••••••10',
-        plate: 'MH-12-PQ-6502',
-        cargoType: 'General / Industrial'
-      }
-    ];
-
-    let currentCargoDemand = {
-      volumeCuFt: 202.5,
-      weightKg: 1450,
-      cargoType: 'General / FMCG',
-      readyTime: '20:30',
-      route: 'Pune - Mumbai'
-    };
-
-    let activePassState = {
-      assignedTruck: corridorFleet[0],
-      reservedCuFt: 202.5,
-      reservedKg: 1450,
-      phoneUnmasked: false
-    };
-
-    function evaluateMatch(truck, cargo) {
-      const routeValid = (truck.route === cargo.route);
-      const capacityValid = (truck.availableKg >= cargo.weightKg) && (truck.availableCuFt >= cargo.volumeCuFt);
-      const scheduleValid = true;
-      const cargoValid = true;
-
-      const allRulesPassed = routeValid && capacityValid && scheduleValid && cargoValid;
-
-      let fitScore = 0;
-      if (allRulesPassed) {
-        const volRatio = cargo.volumeCuFt / truck.availableCuFt;
-        const volScore = Math.max(0, 1 - Math.abs(volRatio - 0.75)) * 40;
-        const routeScore = 30;
-        const ratingScore = (truck.rating / 5.0) * 20;
-        const timeBonus = 9;
-
-        fitScore = Math.min(99, Math.round(volScore + routeScore + ratingScore + timeBonus));
-      } else {
-        fitScore = Math.max(12, Math.round((truck.availableCuFt / (cargo.volumeCuFt || 1)) * 30));
-      }
-
-      return {
-        allRulesPassed,
-        fitScore,
-        rules: {
-          route: routeValid,
-          capacity: capacityValid,
-          schedule: scheduleValid,
-          cargo: cargoValid
-        }
-      };
-    }
-
-    function renderMatches() {
-      const container = document.getElementById('matchListContainer');
-      const formatFilter = document.getElementById('filterFormat').value;
-
-      container.innerHTML = '';
-
-      corridorFleet
-        .filter(t => formatFilter === 'all' || t.format === formatFilter)
-        .forEach(truck => {
-          const match = evaluateMatch(truck, currentCargoDemand);
-          const card = document.createElement('div');
-          card.className = 'match-card';
-
-          card.innerHTML = `
-            <div class="match-header">
-              <div>
-                <span class="badge ${truck.format === '14ft' ? 'badge-cyan' : 'badge-amber'}">${truck.format} CONTAINER</span>
-                <h3 style="font-size: 18px; margin-top: 6px;">${truck.carrier}</h3>
-                <p style="font-size: 12px; color: var(--text-muted); font-family: var(--font-mono);">${truck.plate} &bull; Rating ${truck.rating} &starf;</p>
+          <!-- Corridor Overview Stats Hero -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="frosted-card rounded-2xl p-5 hover:shadow-xl transition-all">
+              <div class="flex items-center justify-between">
+                <div>
+                  <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Active Corridor Trucks</p>
+                  <h3 id="stat-trucks" class="text-2xl font-extrabold text-slate-900 mt-1">2</h3>
+                  <p class="text-xs text-emerald-700 font-semibold mt-1">Ready for partial fill</p>
+                </div>
+                <div class="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center">
+                  <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg>
+                </div>
               </div>
-              <div class="fit-score-ring">
-                <span>${match.fitScore}%</span>
-                <span style="font-size: 11px; color: var(--text-dim); text-transform: uppercase;">Fit-Score</span>
+              <div class="w-full bg-slate-100 h-1.5 rounded-full mt-4 overflow-hidden">
+                <div class="bg-amber-600 h-full rounded-full" style="width: 75%"></div>
               </div>
             </div>
 
-            <div class="rule-checklist">
-              <span class="rule-chip ${match.rules.route ? 'valid' : ''}">&check; NH-48 Route Validated</span>
-              <span class="rule-chip ${match.rules.capacity ? 'valid' : ''}">&check; ${truck.availableCuFt} cu.ft Space Available</span>
-              <span class="rule-chip ${match.rules.schedule ? 'valid' : ''}">&check; Depart ${truck.departureTime}</span>
-              <span class="rule-chip ${match.rules.cargo ? 'valid' : ''}">&check; Container Cleared</span>
+            <div class="frosted-card rounded-2xl p-5 hover:shadow-xl transition-all">
+              <div class="flex items-center justify-between">
+                <div>
+                  <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Available Weight Pool</p>
+                  <h3 id="stat-avail-weight" class="text-2xl font-extrabold text-slate-900 mt-1">1,950 kg</h3>
+                  <p id="stat-weight-util" class="text-xs text-slate-600 font-medium mt-1">across corridor fleet</p>
+                </div>
+                <div class="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-200 flex items-center justify-center">
+                  <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2m0-2v2m0 16V5m0 16H9m3 0h3"/></svg>
+                </div>
+              </div>
+              <div class="w-full bg-slate-100 h-1.5 rounded-full mt-4 overflow-hidden">
+                <div class="bg-emerald-600 h-full rounded-full" style="width: 65%"></div>
+              </div>
             </div>
 
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 14px; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 12px;">
-              <span style="font-size: 13px; color: var(--text-muted); font-family: var(--font-mono);">Contact: <strong>${truck.maskedPhone}</strong></span>
-              <button class="btn btn-emerald btn-select-truck" data-id="${truck.id}" style="padding: 6px 16px; font-size: 12px;">
-                Lock Capacity & Generate Pass &rarr;
+            <div class="frosted-card rounded-2xl p-5 hover:shadow-xl transition-all">
+              <div class="flex items-center justify-between">
+                <div>
+                  <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Available Volume Pool</p>
+                  <h3 id="stat-avail-volume" class="text-2xl font-extrabold text-slate-900 mt-1">13.0 m³</h3>
+                  <p id="stat-volume-util" class="text-xs text-slate-600 font-medium mt-1">spare cubic capacity</p>
+                </div>
+                <div class="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-200 flex items-center justify-center">
+                  <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+                </div>
+              </div>
+              <div class="w-full bg-slate-100 h-1.5 rounded-full mt-4 overflow-hidden">
+                <div class="bg-emerald-600 h-full rounded-full" style="width: 60%"></div>
+              </div>
+            </div>
+
+            <div class="frosted-card rounded-2xl p-5 hover:shadow-xl transition-all">
+              <div class="flex items-center justify-between">
+                <div>
+                  <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Active Bookings & Passes</p>
+                  <h3 id="stat-confirmed-bookings" class="text-2xl font-extrabold text-slate-900 mt-1">0</h3>
+                  <p class="text-xs text-amber-700 font-semibold mt-1">Idempotent coordination</p>
+                </div>
+                <div class="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center">
+                  <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+                </div>
+              </div>
+              <div class="w-full bg-slate-100 h-1.5 rounded-full mt-4 overflow-hidden">
+                <div class="bg-amber-600 h-full rounded-full" style="width: 25%"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Quick Action Banner (Clean Light Frosted Amber/Emerald Card) -->
+          <div class="frosted-card rounded-2xl p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-l-4 border-l-amber-600">
+            <div class="space-y-1">
+              <div class="flex items-center space-x-2">
+                <span class="bg-amber-50 text-amber-800 text-xs font-bold px-2.5 py-0.5 rounded-full border border-amber-200">Corridor Freight Optimization</span>
+                <span class="text-slate-500 text-xs font-medium">Pune &larr;&rarr; Mumbai Superhighway</span>
+              </div>
+              <h2 class="text-xl font-display font-bold text-slate-900">Have Spare Truck Space or Need Cargo Moved?</h2>
+              <p class="text-sm text-slate-600 max-w-2xl">
+                Our 4-rule matching algorithm matches partial loads by checking <strong>ordered corridor sequence</strong>,
+                <strong>time window overlap</strong>, <strong>dual weight/volume fit</strong>, and <strong>cargo suitability</strong> with 0-99% calibrated scoring.
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+              <button onclick="switchTab('shipper')" class="px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-bold text-sm rounded-xl shadow-md transition-all flex items-center space-x-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                <span>Create Shipment Request</span>
+              </button>
+              <button onclick="switchTab('transporter')" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm rounded-xl shadow-md transition-all">
+                <span>Publish Truck Capacity</span>
               </button>
             </div>
-          `;
+          </div>
 
-          container.appendChild(card);
+          <!-- Live Corridor Fleet Cards -->
+          <div class="space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 pb-3">
+              <div>
+                <h3 class="text-lg font-display font-bold text-slate-900">Live Truck Capacity Ledger</h3>
+                <p class="text-xs text-slate-600">Real-time available spare capacity and ordered route corridors</p>
+              </div>
+              <button onclick="fetchTrucks()" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-700 hover:text-slate-900 hover:bg-slate-50 text-xs flex items-center space-x-1.5 font-semibold shadow-sm transition-colors self-start">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                <span>Refresh Fleet</span>
+              </button>
+            </div>
+
+            <div id="trucks-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              <div class="col-span-full py-12 text-center text-slate-500">Loading corridor truck capacity...</div>
+            </div>
+          </div>
+
+          <!-- Open Shipment Requests -->
+          <div class="frosted-card rounded-2xl p-6 space-y-4">
+            <div class="flex items-center justify-between">
+              <div>
+                <h3 class="text-base font-display font-bold text-slate-900">Corridor Shipment Requests</h3>
+                <p class="text-xs text-slate-600">Open shipper requests seeking matching corridor capacity</p>
+              </div>
+              <button onclick="switchTab('shipper')" class="text-xs font-bold text-amber-700 hover:text-amber-800">
+                + New Request
+              </button>
+            </div>
+            <div id="requests-list" class="divide-y divide-slate-100"></div>
+          </div>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- VIEW 2: Shipper Portal (Create Request + Box Calculator)        -->
+        <!-- =============================================================== -->
+        <div id="view-shipper" class="hidden space-y-6">
+          <div class="frosted-card flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 rounded-2xl">
+            <div>
+              <span class="text-xs font-bold text-amber-600 uppercase tracking-wider">Shipper & Manufacturer Portal</span>
+              <h2 class="text-2xl font-display font-bold text-slate-900 mt-0.5">Submit Shipment Cargo Request</h2>
+              <p class="text-sm text-slate-600">Define your pickup, drop, weight, volume, and timing along the Pune-Mumbai corridor.</p>
+            </div>
+            <button onclick="fillSampleShipperRequest()" class="px-4 py-2 bg-amber-50 text-amber-800 hover:bg-amber-100 text-xs font-bold rounded-xl border border-amber-200 transition-all flex items-center space-x-1.5 self-start">
+              <svg class="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+              <span>Fill "Pimpri &rarr; Panvel" Sample</span>
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div class="lg:col-span-7 frosted-card rounded-2xl p-6 space-y-5">
+              <h3 class="text-base font-bold text-slate-900 border-b border-slate-100 pb-2 flex items-center space-x-2">
+                <span class="w-6 h-6 rounded-full bg-amber-600 text-white text-xs flex items-center justify-center font-bold">1</span>
+                <span>Cargo & Corridor Parameters</span>
+              </h3>
+
+              <form id="form-shipment" onsubmit="handleCreateShipment(event)" class="space-y-4">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Shipper Organization / Business Name</label>
+                  <input type="text" id="req-shipper-name" required placeholder="e.g. Pimpri Auto Spares Pvt Ltd"
+                    class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:border-amber-500 focus:ring-2 focus:ring-amber-200 outline-none transition-all">
+                </div>
+
+                <div class="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold text-slate-600 uppercase">Corridor Route Hubs</span>
+                    <span id="route-error-badge" class="hidden text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded">
+                      Pickup and Drop cannot be identical!
+                    </span>
+                  </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-5 gap-2 items-center">
+                    <div class="sm:col-span-2">
+                      <label class="block text-[11px] text-slate-500 mb-0.5">Pickup Location (Stop A)</label>
+                      <select id="req-pickup" onchange="validateStopsLive()" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 bg-white focus:border-amber-500 font-medium">
+                        <option value="Pune">Pune</option>
+                        <option value="Chakan">Chakan</option>
+                        <option value="Bhosari">Bhosari</option>
+                        <option value="Pimpri" selected>Pimpri</option>
+                        <option value="Talegaon">Talegaon</option>
+                        <option value="Lonavala">Lonavala</option>
+                        <option value="Khalapur">Khalapur</option>
+                        <option value="Panvel">Panvel</option>
+                        <option value="Vashi">Vashi</option>
+                        <option value="Thane">Thane</option>
+                        <option value="Mumbai">Mumbai</option>
+                      </select>
+                    </div>
+
+                    <div class="flex justify-center sm:col-span-1 pt-3 sm:pt-0">
+                      <button type="button" onclick="swapShipmentStops()" title="Swap Pickup & Drop" class="p-2 rounded-full hover:bg-slate-200 text-slate-600 transition-colors">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
+                      </button>
+                    </div>
+
+                    <div class="sm:col-span-2">
+                      <label class="block text-[11px] text-slate-500 mb-0.5">Drop Destination (Stop B)</label>
+                      <select id="req-drop" onchange="validateStopsLive()" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 bg-white focus:border-amber-500 font-medium">
+                        <option value="Pune">Pune</option>
+                        <option value="Chakan">Chakan</option>
+                        <option value="Bhosari">Bhosari</option>
+                        <option value="Pimpri">Pimpri</option>
+                        <option value="Talegaon">Talegaon</option>
+                        <option value="Lonavala">Lonavala</option>
+                        <option value="Khalapur">Khalapur</option>
+                        <option value="Panvel" selected>Panvel</option>
+                        <option value="Vashi">Vashi</option>
+                        <option value="Thane">Thane</option>
+                        <option value="Mumbai">Mumbai</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Service Date</label>
+                    <input type="date" id="req-date" required value="2026-10-20"
+                      class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:border-amber-500">
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Ready From (Start)</label>
+                    <input type="time" id="req-time-start" required value="08:00"
+                      class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:border-amber-500">
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Deliver By (End)</label>
+                    <input type="time" id="req-time-end" required value="10:30"
+                      class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:border-amber-500">
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Cargo Weight (kg)</label>
+                    <div class="relative">
+                      <input type="number" id="req-weight" step="1" min="1" required value="600"
+                        class="w-full px-3.5 py-2 text-sm font-semibold rounded-xl border border-slate-200 bg-white focus:border-amber-500 pr-12">
+                      <span class="absolute right-3 top-2.5 text-xs text-slate-400 font-medium">kg</span>
+                    </div>
+                    <p class="text-[11px] text-slate-500 mt-1">Must be strictly &gt; 0 kg</p>
+                  </div>
+
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Cargo Volume (m³)</label>
+                    <div class="relative">
+                      <input type="number" id="req-volume" step="0.1" min="0.05" required value="3.5"
+                        class="w-full px-3.5 py-2 text-sm font-semibold rounded-xl border border-slate-200 bg-white focus:border-amber-500 pr-12">
+                      <span class="absolute right-3 top-2.5 text-xs text-slate-400 font-medium">m³</span>
+                    </div>
+                    <p class="text-[11px] text-slate-500 mt-1">Use the Quick Calculator &rarr;</p>
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Cargo Category</label>
+                    <select id="req-cargo-type" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white">
+                      <option value="Auto Parts">Auto Parts & Ancillaries</option>
+                      <option value="Dry Cartons">Dry Cartons / Packaging</option>
+                      <option value="Textiles">Textiles & Garments</option>
+                      <option value="FMCG">FMCG & Consumer Goods</option>
+                      <option value="Electronics">Electronics & Hardware</option>
+                      <option value="Pharmaceuticals">Pharmaceuticals</option>
+                      <option value="Machinery">Industrial Machinery</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Required Vehicle Body</label>
+                    <select id="req-vehicle-body" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white">
+                      <option value="Closed Container">Closed Container (Weatherproof)</option>
+                      <option value="Open Body / Tarpaulin">Open Body / Tarpaulin</option>
+                      <option value="Flatbed">Flatbed Truck</option>
+                      <option value="Any">Any Standard Vehicle</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="pt-2">
+                  <button type="submit" id="btn-submit-shipment" class="w-full py-3 bg-amber-600 hover:bg-amber-700 text-white font-bold text-sm rounded-xl shadow-md transition-all flex items-center justify-center space-x-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                    <span>Save Request & Find Compatible Trucks</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <!-- Right Side: Quick Box-to-Volume Calculator Widget (Light Frosted Theme) -->
+            <div class="lg:col-span-5 space-y-4">
+              <div class="frosted-card rounded-2xl p-6 space-y-4 border-t-4 border-t-emerald-600">
+                <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+                  <div class="flex items-center space-x-2">
+                    <div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-200 flex items-center justify-center">
+                      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+                    </div>
+                    <div>
+                      <h4 class="font-display font-bold text-sm text-slate-900">Quick Box-to-Volume Calculator</h4>
+                      <p class="text-[11px] text-slate-500">Carton Count &rarr; Cubic Meters & Weight</p>
+                    </div>
+                  </div>
+                  <span class="text-[10px] uppercase font-bold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded border border-emerald-200">Live Tool</span>
+                </div>
+
+                <p class="text-xs text-slate-600 leading-relaxed">
+                  Enter carton quantity and select standard industrial packaging dimensions to compute exact shipment load:
+                </p>
+
+                <div class="space-y-3">
+                  <div>
+                    <label class="block text-[11px] text-slate-700 font-semibold mb-1">Standard Box Dimension Preset</label>
+                    <select id="calc-preset" onchange="runBoxCalculator()" class="w-full px-3 py-2 text-xs rounded-xl bg-white border border-slate-200 text-slate-800 focus:border-emerald-500">
+                      <option value="auto-spares">Auto Spares Carton (45 &times; 35 &times; 30 cm | ~12 kg / box)</option>
+                      <option value="fmcg-medium">FMCG Master Box (50 &times; 40 &times; 40 cm | ~15 kg / box)</option>
+                      <option value="bulk-industrial">Bulk Heavy Crate (60 &times; 50 &times; 50 cm | ~25 kg / box)</option>
+                      <option value="textile-bale">Textile Bundle (70 &times; 50 &times; 40 cm | ~18 kg / box)</option>
+                      <option value="custom">Custom Dimensions (Enter below)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label class="block text-[11px] text-slate-700 font-semibold mb-1">Total Number of Cartons / Boxes</label>
+                    <div class="flex items-center space-x-2">
+                      <input type="number" id="calc-count" min="1" max="1000" value="50" oninput="runBoxCalculator()"
+                        class="w-full px-3.5 py-2 text-sm font-bold rounded-xl bg-white border border-slate-200 text-slate-900 focus:border-emerald-500">
+                      <div class="flex space-x-1">
+                        <button type="button" onclick="setBoxCount(25)" class="px-2.5 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-mono text-slate-700">25</button>
+                        <button type="button" onclick="setBoxCount(50)" class="px-2.5 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-mono text-slate-700">50</button>
+                        <button type="button" onclick="setBoxCount(100)" class="px-2.5 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-mono text-slate-700">100</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div id="calc-custom-row" class="hidden grid-cols-3 gap-2">
+                    <div>
+                      <span class="text-[10px] text-slate-500">Length (cm)</span>
+                      <input type="number" id="calc-len" value="45" oninput="runBoxCalculator()" class="w-full px-2 py-1 text-xs bg-white border border-slate-200 rounded text-slate-900">
+                    </div>
+                    <div>
+                      <span class="text-[10px] text-slate-500">Width (cm)</span>
+                      <input type="number" id="calc-wid" value="35" oninput="runBoxCalculator()" class="w-full px-2 py-1 text-xs bg-white border border-slate-200 rounded text-slate-900">
+                    </div>
+                    <div>
+                      <span class="text-[10px] text-slate-500">Height (cm)</span>
+                      <input type="number" id="calc-hgt" value="30" oninput="runBoxCalculator()" class="w-full px-2 py-1 text-xs bg-white border border-slate-200 rounded text-slate-900">
+                    </div>
+                  </div>
+
+                  <div class="bg-slate-50 rounded-xl p-4 border border-slate-200 space-y-2">
+                    <div class="flex items-center justify-between text-xs text-slate-600">
+                      <span>Calculated Volume:</span>
+                      <span id="calc-result-vol" class="text-emerald-700 font-mono font-bold text-sm">2.36 m³</span>
+                    </div>
+                    <div class="flex items-center justify-between text-xs text-slate-600">
+                      <span>Estimated Total Weight:</span>
+                      <span id="calc-result-wt" class="text-amber-700 font-mono font-bold text-sm">600 kg</span>
+                    </div>
+                    <div class="text-[11px] text-slate-500 pt-1 border-t border-slate-200 flex items-center justify-between">
+                      <span>Single Box Volume:</span>
+                      <span id="calc-single-vol" class="font-mono text-slate-700">0.047 m³</span>
+                    </div>
+                  </div>
+
+                  <button type="button" onclick="applyCalculatorToForm()" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow transition-all flex items-center justify-center space-x-1.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                    <span>Apply Values to Shipment Request Form</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="bg-amber-50/90 rounded-2xl p-4 border border-amber-200 text-xs text-amber-950 space-y-1.5">
+                <h5 class="font-bold flex items-center space-x-1">
+                  <svg class="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                  <span>How 4-Rule Matching Works</span>
+                </h5>
+                <p class="text-amber-900/80 leading-relaxed">
+                  When you submit your request, our engine inspects all trucks travelling that day. It enforces ordered corridor stops, ensures time windows overlap, validates dual capacity limits, and verifies vehicle suitability.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- VIEW 3: Transporter Portal (Publish Capacity)                   -->
+        <!-- =============================================================== -->
+        <div id="view-transporter" class="hidden space-y-6">
+          <div class="frosted-card flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 rounded-2xl">
+            <div>
+              <span class="text-xs font-bold text-emerald-600 uppercase tracking-wider">Fleet Operator Portal</span>
+              <h2 class="text-2xl font-display font-bold text-slate-900 mt-0.5">Publish Available Spare Capacity</h2>
+              <p class="text-sm text-slate-600">Monetize unutilized truck space on your scheduled corridor trips.</p>
+            </div>
+            <button onclick="fillSampleTruckPublish()" class="px-4 py-2 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-xs font-bold rounded-xl border border-emerald-200 transition-all flex items-center space-x-1.5 self-start">
+              <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+              <span>Fill "Kalyani 19ft" Sample</span>
+            </button>
+          </div>
+
+          <div class="frosted-card rounded-2xl p-6 sm:p-8 max-w-4xl mx-auto space-y-6">
+            <form id="form-truck" onsubmit="handlePublishTruck(event)" class="space-y-6">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Transporter / Fleet Owner Name</label>
+                  <input type="text" id="trk-transporter-name" required placeholder="e.g. Shinde Transport Co."
+                    class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:border-emerald-500">
+                </div>
+
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Driver / Dispatcher Contact Number</label>
+                  <input type="tel" id="trk-phone" required placeholder="e.g. +91 98230-44101"
+                    class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:border-emerald-500">
+                  <p class="text-[11px] text-slate-500 mt-0.5">Privacy Protected: Phone is masked until booking confirmation.</p>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Vehicle Specification</label>
+                  <select id="trk-vehicle-body" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white">
+                    <option value="14ft Closed Container">14ft Closed Container (Eicher / Tata 407)</option>
+                    <option value="17ft Closed Container" selected>17ft Closed Container (Tata 1109 / Ashok Leyland)</option>
+                    <option value="19ft Closed Container">19ft Closed Container (Tata 1412)</option>
+                    <option value="22ft Closed Container">22ft High-Cube Container</option>
+                    <option value="Open Body / Tarpaulin">Open Body with Tarpaulin Covering</option>
+                    <option value="Flatbed">Flatbed Trailer</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Corridor Service Date</label>
+                  <input type="date" id="trk-date" required value="2026-10-20"
+                    class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:border-emerald-500">
+                </div>
+              </div>
+
+              <div class="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
+                <div class="flex items-center justify-between">
+                  <div>
+                    <label class="block text-xs font-bold text-slate-800 uppercase">Ordered Route Corridor Stops</label>
+                    <p class="text-[11px] text-slate-500">Stops must be in the exact order of forward travel along the corridor.</p>
+                  </div>
+                  <span id="route-stops-count" class="text-xs font-semibold text-emerald-700 bg-emerald-100 px-2.5 py-0.5 rounded-full">5 Stops</span>
+                </div>
+
+                <div id="truck-stops-chips" class="flex flex-wrap items-center gap-2 p-2.5 bg-white rounded-lg border border-slate-200 min-h-[46px]"></div>
+
+                <div class="space-y-1">
+                  <span class="text-[11px] text-slate-500 font-medium">Quick add corridor hub:</span>
+                  <div class="flex flex-wrap gap-1.5">
+                    <button type="button" onclick="addRouteStop('Pune')" class="px-2 py-1 text-xs rounded bg-white border border-slate-200 hover:bg-slate-100 text-slate-700">+ Pune</button>
+                    <button type="button" onclick="addRouteStop('Chakan')" class="px-2 py-1 text-xs rounded bg-white border border-slate-200 hover:bg-slate-100 text-slate-700">+ Chakan</button>
+                    <button type="button" onclick="addRouteStop('Bhosari')" class="px-2 py-1 text-xs rounded bg-white border border-slate-200 hover:bg-slate-100 text-slate-700">+ Bhosari</button>
+                    <button type="button" onclick="addRouteStop('Pimpri')" class="px-2 py-1 text-xs rounded bg-white border border-slate-200 hover:bg-slate-100 text-slate-700">+ Pimpri</button>
+                    <button type="button" onclick="addRouteStop('Talegaon')" class="px-2 py-1 text-xs rounded bg-white border border-slate-200 hover:bg-slate-100 text-slate-700">+ Talegaon</button>
+                    <button type="button" onclick="addRouteStop('Lonavala')" class="px-2 py-1 text-xs rounded bg-white border border-slate-200 hover:bg-slate-100 text-slate-700">+ Lonavala</button>
+                    <button type="button" onclick="addRouteStop('Panvel')" class="px-2 py-1 text-xs rounded bg-white border border-slate-200 hover:bg-slate-100 text-slate-700">+ Panvel</button>
+                    <button type="button" onclick="addRouteStop('Vashi')" class="px-2 py-1 text-xs rounded bg-white border border-slate-200 hover:bg-slate-100 text-slate-700">+ Vashi</button>
+                    <button type="button" onclick="addRouteStop('Thane')" class="px-2 py-1 text-xs rounded bg-white border border-slate-200 hover:bg-slate-100 text-slate-700">+ Thane</button>
+                    <button type="button" onclick="addRouteStop('Mumbai')" class="px-2 py-1 text-xs rounded bg-white border border-slate-200 hover:bg-slate-100 text-slate-700">+ Mumbai</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Departure (Start)</label>
+                  <input type="time" id="trk-time-start" required value="09:00"
+                    class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white">
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Arrival Window (End)</label>
+                  <input type="time" id="trk-time-end" required value="12:00"
+                    class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white">
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Spare Weight (kg)</label>
+                  <input type="number" id="trk-avail-weight" step="50" min="50" required value="1000"
+                    class="w-full px-3 py-2 text-sm font-semibold rounded-xl border border-slate-200 bg-white">
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Spare Volume (m³)</label>
+                  <input type="number" id="trk-avail-volume" step="0.5" min="0.5" required value="7.0"
+                    class="w-full px-3 py-2 text-sm font-semibold rounded-xl border border-slate-200 bg-white">
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-slate-800 uppercase mb-2">Permitted Cargo Categories</label>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <label class="flex items-center space-x-2 text-xs text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-200 cursor-pointer hover:bg-slate-100">
+                    <input type="checkbox" name="trk-cargo" value="Auto Parts" checked class="rounded text-emerald-600 focus:ring-emerald-500">
+                    <span>Auto Parts</span>
+                  </label>
+                  <label class="flex items-center space-x-2 text-xs text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-200 cursor-pointer hover:bg-slate-100">
+                    <input type="checkbox" name="trk-cargo" value="Dry Cartons" checked class="rounded text-emerald-600 focus:ring-emerald-500">
+                    <span>Dry Cartons</span>
+                  </label>
+                  <label class="flex items-center space-x-2 text-xs text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-200 cursor-pointer hover:bg-slate-100">
+                    <input type="checkbox" name="trk-cargo" value="Textiles" checked class="rounded text-emerald-600 focus:ring-emerald-500">
+                    <span>Textiles</span>
+                  </label>
+                  <label class="flex items-center space-x-2 text-xs text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-200 cursor-pointer hover:bg-slate-100">
+                    <input type="checkbox" name="trk-cargo" value="FMCG" class="rounded text-emerald-600 focus:ring-emerald-500">
+                    <span>FMCG</span>
+                  </label>
+                  <label class="flex items-center space-x-2 text-xs text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-200 cursor-pointer hover:bg-slate-100">
+                    <input type="checkbox" name="trk-cargo" value="Electronics" class="rounded text-emerald-600 focus:ring-emerald-500">
+                    <span>Electronics</span>
+                  </label>
+                  <label class="flex items-center space-x-2 text-xs text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-200 cursor-pointer hover:bg-slate-100">
+                    <input type="checkbox" name="trk-cargo" value="Pharmaceuticals" class="rounded text-emerald-600 focus:ring-emerald-500">
+                    <span>Pharma</span>
+                  </label>
+                  <label class="flex items-center space-x-2 text-xs text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-200 cursor-pointer hover:bg-slate-100">
+                    <input type="checkbox" name="trk-cargo" value="Machinery" class="rounded text-emerald-600 focus:ring-emerald-500">
+                    <span>Machinery</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="pt-4 border-t border-slate-200">
+                <button type="submit" id="btn-submit-truck" class="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm rounded-xl shadow-md transition-all flex items-center justify-center space-x-2">
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
+                  <span>Publish Truck Capacity to Corridor</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- VIEW 4: Ranked Compatible Matches (4 Rules + Fit Score)         -->
+        <!-- =============================================================== -->
+        <div id="view-matches" class="hidden space-y-6">
+          <div class="frosted-card rounded-2xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <span class="text-xs font-bold text-amber-600 uppercase tracking-wider">Matching Engine Results</span>
+              <h2 class="text-2xl font-display font-bold text-slate-900 mt-0.5">Compatible Corridor Capacity</h2>
+              <p class="text-sm text-slate-600">Ranked by calibrated operational Fit Score (0-99%).</p>
+            </div>
+
+            <div class="flex items-center space-x-3">
+              <label class="text-xs text-slate-600 font-semibold uppercase">Evaluating Request:</label>
+              <select id="matches-request-select" onchange="loadMatchesForSelectedRequest()" class="px-3.5 py-2 text-sm font-semibold rounded-xl border border-slate-200 bg-white text-slate-900 focus:border-amber-500">
+                <option value="REQ-01">REQ-01 (Pimpri &rarr; Panvel, 600kg, 3.5m³)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Current Request Quick Specs Banner (Light High-Contrast) -->
+          <div id="match-req-banner" class="frosted-card p-4 rounded-xl border-l-4 border-l-emerald-600 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div class="flex items-center space-x-3">
+              <span class="font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 font-mono text-sm" id="banner-req-id">REQ-01</span>
+              <span class="text-slate-900 font-semibold" id="banner-req-shipper">Pimpri Auto Spares</span>
+              <span class="bg-slate-100 px-2.5 py-0.5 rounded text-slate-700 font-medium" id="banner-req-route">Pimpri &rarr; Panvel</span>
+            </div>
+            <div class="flex items-center space-x-4">
+              <span class="text-slate-600">Date: <strong class="text-slate-900" id="banner-req-date">2026-10-20</strong></span>
+              <span class="text-slate-600">Window: <strong class="text-slate-900" id="banner-req-time">08:00 - 10:30</strong></span>
+              <span class="text-emerald-700 font-mono font-bold" id="banner-req-cargo">600 kg / 3.5 m³ (Auto Parts)</span>
+            </div>
+          </div>
+
+          <div id="matches-container" class="space-y-4">
+            <div class="p-12 text-center text-slate-500">Loading compatible corridor matches...</div>
+          </div>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- VIEW 5: Bookings, Digital Coordination Pass & Live Map Tracking -->
+        <!-- =============================================================== -->
+        <div id="view-bookings" class="hidden space-y-6">
+          <div class="frosted-card rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <span class="text-xs font-bold text-amber-600 uppercase tracking-wider">Audit & Dispatch Control</span>
+              <h2 class="text-2xl font-display font-bold text-slate-900 mt-0.5">Digital Coordination Pass Ledger</h2>
+              <p class="text-sm text-slate-600">Atomic capacity bookings with unmasked driver contacts, pre-departure cancel protection, and real-time corridor map tracking.</p>
+            </div>
+            <button onclick="fetchBookings()" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-xs font-bold rounded-xl text-slate-700 transition-colors flex items-center space-x-1.5 self-start">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+              <span>Refresh Ledger</span>
+            </button>
+          </div>
+
+          <!-- Live Interactive Map Tracking Feature (Leaflet.js) -->
+          <div class="frosted-card rounded-2xl p-6 space-y-5">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-3 border-b border-slate-200">
+              <div>
+                <div class="flex items-center space-x-2">
+                  <span class="relative flex h-3 w-3">
+                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                    <span class="relative inline-flex rounded-full h-3 w-3 bg-emerald-600"></span>
+                  </span>
+                  <span class="text-xs font-bold uppercase tracking-wider text-emerald-700">Live Highway Corridor Tracking (NH-48)</span>
+                </div>
+                <h3 class="text-xl font-display font-bold text-slate-900 mt-0.5">Corridor Transit Route & Vehicle Telemetry</h3>
+                <p class="text-xs text-slate-600">Live GPS waypoint interpolation along Pune — Lonavala — Panvel — Mumbai freight corridor.</p>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2.5">
+                <div class="flex items-center space-x-1.5 text-xs bg-slate-100 px-3 py-1.5 rounded-xl border border-slate-200">
+                  <span class="text-slate-600 font-medium">Tracking:</span>
+                  <select id="ledger-track-select" onchange="onLedgerTrackSelectChange(this.value)" class="bg-transparent font-bold text-slate-900 outline-none cursor-pointer">
+                    <option value="TRK-101">TRK-101 (Pune &rarr; Mumbai)</option>
+                  </select>
+                </div>
+
+                <button id="ledger-autorefresh-btn" onclick="toggleLedgerAutoRefresh()" class="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-all bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200">
+                  <span id="ledger-autorefresh-indicator" class="w-2 h-2 rounded-full bg-slate-400"></span>
+                  <span id="ledger-autorefresh-text">Auto-refresh Telemetry (every 5s): OFF</span>
+                </button>
+
+                <button onclick="refreshLedgerTelemetryManual()" class="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold shadow flex items-center space-x-1.5 transition-colors">
+                  <svg id="ledger-refresh-icon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                  <span>Refresh Location</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+              <!-- Leaflet Map Container -->
+              <div class="lg:col-span-2 relative rounded-2xl overflow-hidden border border-slate-200 shadow-inner bg-slate-100">
+                <div id="ledger-map" style="height: 350px; width: 100%;" class="z-10"></div>
+                <div class="absolute bottom-3 left-3 z-[400] bg-white/95 backdrop-blur-md px-3 py-1.5 rounded-xl border border-slate-200 shadow-md text-[11px] flex items-center space-x-3 text-slate-700">
+                  <span class="flex items-center space-x-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block"></span> <span>Pickup Pin</span></span>
+                  <span class="flex items-center space-x-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-600 inline-block"></span> <span>Drop Pin</span></span>
+                  <span class="flex items-center space-x-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-600 inline-block"></span> <span>Live Truck</span></span>
+                </div>
+              </div>
+
+              <!-- Light-Themed Live Telemetry Card -->
+              <div id="ledger-telemetry-card" class="bg-slate-50 text-slate-900 rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-col justify-between space-y-4">
+                <div class="flex items-center justify-between">
+                  <div>
+                    <span class="text-[10px] font-mono uppercase tracking-wider text-slate-500">Vehicle Telemetry</span>
+                    <h4 id="ledger-telemetry-truck-id" class="text-lg font-bold font-display text-slate-900">TRK-101</h4>
+                  </div>
+                  <span id="ledger-telemetry-status-badge" class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 flex items-center space-x-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+                    <span>In Transit</span>
+                  </span>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 text-xs">
+                  <div class="bg-white p-2.5 rounded-xl border border-slate-200/80">
+                    <span class="text-slate-500 block text-[10px] uppercase font-semibold">Simulated Speed</span>
+                    <span id="ledger-telemetry-speed" class="text-base font-bold font-mono text-emerald-700 mt-0.5 block">54.5 km/h</span>
+                  </div>
+                  <div class="bg-white p-2.5 rounded-xl border border-slate-200/80">
+                    <span class="text-slate-500 block text-[10px] uppercase font-semibold">Corridor ETA</span>
+                    <span id="ledger-telemetry-eta" class="text-base font-bold font-mono text-amber-700 mt-0.5 block">11:00</span>
+                  </div>
+                  <div class="bg-white p-2.5 rounded-xl border border-slate-200/80">
+                    <span class="text-slate-500 block text-[10px] uppercase font-semibold">Current Location</span>
+                    <span id="ledger-telemetry-location" class="font-semibold text-slate-900 mt-0.5 block truncate text-xs">Near Lonavala</span>
+                  </div>
+                  <div class="bg-white p-2.5 rounded-xl border border-slate-200/80">
+                    <span class="text-slate-500 block text-[10px] uppercase font-semibold">Next Stop</span>
+                    <span id="ledger-telemetry-next-stop" class="font-semibold text-slate-900 mt-0.5 block truncate text-xs">Panvel</span>
+                  </div>
+                </div>
+
+                <div class="space-y-1.5 pt-1">
+                  <div class="flex justify-between text-[11px] text-slate-600">
+                    <span>Distance Covered: <strong id="ledger-telemetry-distance" class="text-slate-900">68.2 / 141.2 km</strong></span>
+                    <span id="ledger-telemetry-pct" class="font-bold text-emerald-700">48%</span>
+                  </div>
+                  <div class="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
+                    <div id="ledger-telemetry-progressbar" class="bg-gradient-to-r from-amber-500 to-emerald-500 h-full rounded-full transition-all duration-500" style="width: 48%"></div>
+                  </div>
+                </div>
+
+                <div class="pt-2 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500">
+                  <span>Highway Node: NH-48 Expressway</span>
+                  <button onclick="advanceLedgerTick()" class="text-xs text-amber-700 hover:text-amber-800 font-bold flex items-center space-x-1">
+                    <span>Advance +10%</span>
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 5l7 7-7 7M5 5l7 7-7 7"/></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="bookings-ledger-container" class="space-y-4">
+            <div class="p-12 text-center text-slate-500 frosted-card rounded-2xl">
+              No bookings created yet. Confirm a match from the "Corridor Matches" tab.
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="interactive-panel bg-white/95 backdrop-blur-md border-t border-slate-200 py-6 text-center text-xs text-slate-600">
+      <div class="max-w-7xl mx-auto px-4 space-y-1">
+        <p class="font-semibold text-slate-900">LoadBridge — Local Truck-Load & Spare-Capacity Matching Platform</p>
+        <p>Daylight 3D NH-48 Corridor Simulation, 4-Rule Matching Engine, Fit-Score Optimization & Capacity Restoration.</p>
+        <p class="text-[11px] text-slate-500">Target Corridor: Pune &mdash; Pimpri &mdash; Lonavala &mdash; Panvel &mdash; Mumbai JNPT (NH-48)</p>
+      </div>
+    </footer>
+  </main>
+
+  <!-- =================================================================== -->
+  <!-- MODAL: Digital Coordination Pass (Light Frosted Glass)              -->
+  <!-- =================================================================== -->
+  <div id="pass-modal" class="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm hidden flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white/95 backdrop-blur-md rounded-3xl max-w-3xl w-full border border-slate-200 shadow-2xl overflow-hidden relative my-8 max-h-[92vh] flex flex-col">
+      <!-- Light Frosted Pass Header -->
+      <div class="bg-gradient-to-r from-amber-50 via-white to-emerald-50 text-slate-900 p-6 border-b border-slate-200 relative">
+        <button onclick="closePassModal()" class="absolute top-4 right-4 text-slate-500 hover:text-slate-900 p-2 rounded-full hover:bg-slate-100 transition-colors">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+        <div class="flex items-center space-x-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-600 animate-pulse"></span>
+          <span class="text-xs uppercase tracking-widest text-emerald-700 font-bold">Official Freight Coordination Pass</span>
+        </div>
+        <h3 id="modal-pass-title" class="text-xl font-display font-extrabold mt-1 text-slate-900">Confirmed Corridor Booking</h3>
+        <p class="text-xs text-slate-600">Authorized for Highway Checkpoint & Loading Bay Gate Entry</p>
+      </div>
+
+      <!-- Pass Body -->
+      <div class="p-6 space-y-5 overflow-y-auto flex-1 max-h-[75vh]" id="modal-pass-content"></div>
+
+      <!-- Modal Footer -->
+      <div class="bg-slate-50 px-6 py-4 border-t border-slate-200 flex items-center justify-between">
+        <button onclick="window.print()" class="text-xs font-semibold text-slate-600 hover:text-slate-900 flex items-center space-x-1.5">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+          <span>Print Pass</span>
+        </button>
+        <button onclick="closePassModal()" class="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl shadow">
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts: 3D Daylight Corridor + FastAPI Platform Engine -->
+  <script src="/static/js/corridor3d.js"></script>
+  <script src="/static/js/platform.js"></script>
+
+  <!-- Toggle Live Corridor HUD vs Resume Pill when scrolled into Workspace -->
+  <script>
+    (function () {
+      const ws = document.getElementById("workspace-section");
+      const hud = document.getElementById("live-corridor-hud");
+      const pill = document.getElementById("hud-resume-pill");
+      if (!ws || !hud || !pill || !("IntersectionObserver" in window)) return;
+
+      const observer = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting && entry.intersectionRatio > 0.12) {
+            hud.classList.add("hidden");
+            pill.classList.remove("hidden");
+          } else if (ws.getBoundingClientRect().top > window.innerHeight * 0.8) {
+            hud.classList.remove("hidden");
+            pill.classList.add("hidden");
+          }
         });
+      }, { threshold: [0.12] });
 
-      document.querySelectorAll('.btn-select-truck').forEach(btn => {
-        btn.addEventListener('click', (e) => {
-          const truckId = e.target.getAttribute('data-id');
-          selectTruckForPass(truckId);
-        });
-      });
-    }
-
-    function selectTruckForPass(truckId) {
-      const truck = corridorFleet.find(t => t.id === truckId);
-      if (!truck) return;
-
-      activePassState.assignedTruck = truck;
-      activePassState.phoneUnmasked = false;
-
-      document.getElementById('passCarrier').textContent = truck.carrier;
-      document.getElementById('passPlate').textContent = `${truck.plate} (${truck.format} Container)`;
-      document.getElementById('passDeparture').textContent = `Today &bull; ${truck.departureTime} hrs`;
-      document.getElementById('maskedPhone').textContent = truck.maskedPhone;
-      document.getElementById('btnUnmaskPhone').textContent = "Verify & Unmask";
-      document.getElementById('btnUnmaskPhone').classList.remove('btn-ghost');
-      document.getElementById('btnUnmaskPhone').classList.add('btn-primary');
-
-      document.getElementById('pass-section').scrollIntoView({ behavior: 'smooth' });
-    }
-
-    /* =====================================================================
-       3. INTERACTIVE MODULE ACTIONS
-       ===================================================================== */
-    document.getElementById('btnUnmaskPhone').addEventListener('click', () => {
-      const truck = activePassState.assignedTruck;
-      const phoneEl = document.getElementById('maskedPhone');
-      const btn = document.getElementById('btnUnmaskPhone');
-
-      if (!activePassState.phoneUnmasked) {
-        phoneEl.textContent = "Decrypting token...";
-        btn.disabled = true;
-
-        setTimeout(() => {
-          phoneEl.textContent = truck.phone;
-          btn.textContent = "Verified";
-          btn.classList.remove('btn-primary');
-          btn.classList.add('btn-ghost');
-          btn.disabled = false;
-          activePassState.phoneUnmasked = true;
-        }, 350);
-      }
-    });
-
-    document.getElementById('btnRestoreCapacity').addEventListener('click', () => {
-      const truck = activePassState.assignedTruck;
-      if (!truck) return;
-
-      truck.availableCuFt += activePassState.reservedCuFt;
-      truck.availableKg += activePassState.reservedKg;
-
-      alert(`Capacity Restored: ${activePassState.reservedCuFt} cu.ft returned to ${truck.plate}. Live match scores recalculated.`);
-      
-      renderMatches();
-      updateTotalSurplusDisplay();
-    });
-
-    function updateVolumeCalculation() {
-      const l = parseFloat(document.getElementById('boxL').value) || 0;
-      const w = parseFloat(document.getElementById('boxW').value) || 0;
-      const h = parseFloat(document.getElementById('boxH').value) || 0;
-      const qty = parseInt(document.getElementById('boxQty').value) || 0;
-
-      const singleCuFt = (l * w * h) / 1728;
-      const totalCuFt = parseFloat((singleCuFt * qty).toFixed(1));
-      const totalCBM = (totalCuFt * 0.0283168).toFixed(2);
-
-      document.getElementById('calcVolCuFt').textContent = `${totalCuFt} cu.ft (${totalCBM} CBM)`;
-
-      const fill14 = Math.min(100, ((totalCuFt / 850) * 100)).toFixed(1);
-      const fill17 = Math.min(100, ((totalCuFt / 1200) * 100)).toFixed(1);
-
-      document.getElementById('labelFill14').textContent = `${fill14}%`;
-      document.getElementById('barFill14').style.width = `${fill14}%`;
-
-      document.getElementById('labelFill17').textContent = `${fill17}%`;
-      document.getElementById('barFill17').style.width = `${fill17}%`;
-
-      currentCargoDemand.volumeCuFt = totalCuFt;
-      currentCargoDemand.weightKg = Math.round(qty * 32);
-    }
-
-    ['boxL', 'boxW', 'boxH', 'boxQty'].forEach(id => {
-      document.getElementById(id).addEventListener('input', updateVolumeCalculation);
-    });
-
-    document.getElementById('btnApplyVolume').addEventListener('click', () => {
-      updateVolumeCalculation();
-      renderMatches();
-      document.getElementById('matches').scrollIntoView({ behavior: 'smooth' });
-    });
-
-    document.getElementById('postTruckForm').addEventListener('submit', (e) => {
-      e.preventDefault();
-
-      const format = document.getElementById('truckFormat').value;
-      const payload = parseInt(document.getElementById('truckPayload').value);
-      const vol = parseInt(document.getElementById('truckVol').value);
-      const time = document.getElementById('truckTime').value;
-      const segment = document.getElementById('truckSegment').value;
-
-      const newTruck = {
-        id: 'TRK-' + Math.floor(1000 + Math.random() * 9000),
-        carrier: 'Express Corridor Carrier #' + Math.floor(10 + Math.random() * 90),
-        format: format,
-        capacityKg: format === '14ft' ? 3500 : 5000,
-        availableKg: payload,
-        capacityCuFt: format === '14ft' ? 850 : 1200,
-        availableCuFt: vol,
-        route: segment,
-        departureTime: time,
-        rating: 4.8,
-        phone: '+91 98' + Math.floor(10000000 + Math.random() * 90000000),
-        maskedPhone: '+91 98••••••' + Math.floor(10 + Math.random() * 90),
-        plate: 'MH-12-LB-' + Math.floor(1000 + Math.random() * 9000),
-        cargoType: 'General / Dry Cargo'
-      };
-
-      corridorFleet.unshift(newTruck);
-      renderMatches();
-      updateTotalSurplusDisplay();
-
-      const trucksEl = document.getElementById('telemetryTrucks');
-      trucksEl.textContent = parseInt(trucksEl.textContent) + 1;
-
-      alert(`Carrier capacity registered! Truck ${newTruck.plate} is now broadcast on NH-48.`);
-      document.getElementById('matches').scrollIntoView({ behavior: 'smooth' });
-    });
-
-    function updateTotalSurplusDisplay() {
-      const totalTons = corridorFleet.reduce((acc, t) => acc + t.availableKg, 0) / 1000;
-      document.getElementById('statTotalCapacity').textContent = `${totalTons.toFixed(1)} T`;
-    }
-
-    document.getElementById('filterFormat').addEventListener('change', renderMatches);
-
-    updateVolumeCalculation();
-    renderMatches();
+      observer.observe(ws);
+    })();
   </script>
 </body>
 </html>

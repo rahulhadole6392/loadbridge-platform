@@ -1,0 +1,174 @@
+/* ==========================================================================
+   LoadBridge — Light-Theme 3D Corridor & Freight Operations Styles
+   ========================================================================== */
+
+:root {
+  --bg-page: #F8FAFC;
+  --bg-scene: #F1F5F9;
+  --card-glass: rgba(255, 255, 255, 0.90);
+  --border-slate: #E2E8F0;
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --amber-accent: #D97706;
+  --emerald-accent: #059669;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+}
+
+/* Custom Scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: #F1F5F9;
+}
+::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
+}
+
+/* Full-Viewport Fixed Daylight 3D WebGL Canvas */
+#gl {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(180deg, #E2E8F0 0%, #F1F5F9 45%, #F8FAFC 100%);
+}
+
+/* Soft daylight atmospheric edge vignette */
+.daylight-vignette {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: radial-gradient(circle at 62% 48%, transparent 52%, rgba(241, 245, 249, 0.55) 100%);
+}
+
+/* 3D-Projected Floating City Labels Layer */
+#city-labels-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.city-pin-label {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  will-change: transform, left, top;
+}
+
+/* Overlay DOM Layer */
+.page-overlay {
+  position: relative;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.interactive-panel {
+  pointer-events: auto;
+}
+
+/* Frosted White Glass Card */
+.frosted-card {
+  background: rgba(255, 255, 255, 0.90);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid #E2E8F0;
+  box-shadow: 0 12px 32px -8px rgba(15, 23, 42, 0.08), 0 4px 12px -4px rgba(15, 23, 42, 0.04);
+}
+
+.frosted-card-active {
+  border-color: rgba(217, 119, 6, 0.45);
+  box-shadow: 0 20px 40px -12px rgba(217, 119, 6, 0.14), 0 8px 16px -6px rgba(15, 23, 42, 0.06);
+}
+
+/* Journey Stop Section Sizing */
+.journey-stop-section {
+  min-height: 92vh;
+  display: flex;
+  align-items: center;
+  padding: 5.5rem 1.5rem 6.5rem 1.5rem;
+}
+
+/* Vertical Corridor Stop Rail */
+.corridor-rail {
+  position: fixed;
+  right: 1.5rem;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 30;
+  pointer-events: auto;
+}
+
+.rail-pip {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #FFFFFF;
+  border: 2px solid #CBD5E1;
+  transition: all 0.25s ease;
+}
+
+.rail-stop.active .rail-pip {
+  background: #D97706;
+  border-color: #D97706;
+  box-shadow: 0 0 0 4px rgba(217, 119, 6, 0.18);
+  transform: scale(1.15);
+}
+
+.rail-stop.visited .rail-pip {
+  background: #059669;
+  border-color: #059669;
+}
+
+/* Live Corridor HUD Dock */
+#live-corridor-hud {
+  transition: transform 0.3s ease, opacity 0.3s ease;
+}
+
+/* Leaflet Custom Marker & Light Popup Styling */
+.leaflet-div-icon {
+  background: transparent !important;
+  border: none !important;
+}
+
+.leaflet-popup-content-wrapper {
+  background: #FFFFFF !important;
+  color: #0F172A !important;
+  border-radius: 12px !important;
+  font-size: 12px !important;
+  box-shadow: 0 12px 28px -6px rgba(15, 23, 42, 0.18) !important;
+  border: 1px solid #E2E8F0 !important;
+}
+
+.leaflet-popup-tip {
+  background: #FFFFFF !important;
+}
+
+@media (max-width: 1024px) {
+  .corridor-rail {
+    display: none;
+  }
+  .journey-stop-section {
+    min-height: 82vh;
+    padding: 5rem 1rem 7.5rem 1rem;
+  }
+}
+
